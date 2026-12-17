@@ -1,0 +1,341 @@
+package com.makapp.android.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.makapp.android.ui.theme.AccentAmber
+import com.makapp.android.ui.theme.BgPage
+import com.makapp.android.ui.theme.HairlineBorder
+import com.makapp.android.ui.theme.MakAppTextStyles
+import com.makapp.android.ui.theme.SemanticNegative
+import com.makapp.android.ui.theme.SemanticPositive
+import com.makapp.android.ui.theme.SurfaceCard
+import com.makapp.android.ui.theme.SurfaceRaised
+import com.makapp.android.ui.theme.TextMuted
+import com.makapp.android.ui.theme.TextPrimary
+import com.makapp.android.ui.theme.TextSecondary
+
+private val SyncIntervalOptions = listOf(1, 2, 6, 12)
+
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        modifier = modifier
+            .fillMaxSize()
+            .background(BgPage)
+            .imePadding(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Ayarlar",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = TextPrimary,
+                )
+                Text(
+                    text = "Veri kaynakları ve arka plan senkronizasyonu",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+        }
+
+        item(key = "youtube_group") {
+            SettingsGroupCard(title = "YouTube Data API v3") {
+                StudioInputField(
+                    label = "API anahtarı",
+                    value = uiState.youtubeApiKey,
+                    onValueChange = viewModel::onYoutubeApiKeyChange,
+                    placeholder = "AIza...",
+                    isSecret = true,
+                )
+                StudioInputField(
+                    label = "Kanal kimliği veya @kullanıcıadı",
+                    value = uiState.youtubeChannelInput,
+                    onValueChange = viewModel::onYoutubeChannelInputChange,
+                    placeholder = "@kanaladi veya UC...",
+                )
+            }
+        }
+
+        item(key = "apify_group") {
+            SettingsGroupCard(title = "Apify") {
+                StudioInputField(
+                    label = "Apify API token",
+                    value = uiState.apifyToken,
+                    onValueChange = viewModel::onApifyTokenChange,
+                    placeholder = "apify_api_...",
+                    isSecret = true,
+                )
+                StudioInputField(
+                    label = "Instagram kullanıcı adı",
+                    value = uiState.instagramUsername,
+                    onValueChange = viewModel::onInstagramUsernameChange,
+                    placeholder = "kullaniciadi",
+                )
+                StudioInputField(
+                    label = "TikTok kullanıcı adı",
+                    value = uiState.tiktokUsername,
+                    onValueChange = viewModel::onTiktokUsernameChange,
+                    placeholder = "kullaniciadi",
+                )
+            }
+        }
+
+        item(key = "sync_interval_group") {
+            SettingsGroupCard(title = "Yenileme sıklığı") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SyncIntervalOptions.forEach { hours ->
+                        val selected = uiState.syncIntervalHours == hours
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SurfaceRaised)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) AccentAmber else HairlineBorder,
+                                    shape = RoundedCornerShape(10.dp),
+                                )
+                                .clickable(role = Role.RadioButton) {
+                                    viewModel.onSyncIntervalChange(hours)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "$hours sa",
+                                style = MakAppTextStyles.tabularCell.copy(
+                                    color = if (selected) TextPrimary else TextSecondary,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "save_action") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(TextPrimary)
+                        .clickable(
+                            enabled = !uiState.isSaving,
+                            role = Role.Button,
+                            onClick = viewModel::saveAndSync,
+                        )
+                        .alpha(if (uiState.isSaving) 0.6f else 1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (uiState.isSaving) {
+                            "Kaydediliyor ve senkronize ediliyor..."
+                        } else {
+                            "Kaydet ve senkronize et"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = BgPage,
+                    )
+                }
+
+                uiState.syncFeedback?.let { feedback ->
+                    val dotColor = when (feedback.tone) {
+                        SyncFeedbackTone.SUCCESS -> SemanticPositive
+                        SyncFeedbackTone.PARTIAL -> AccentAmber
+                        SyncFeedbackTone.ERROR -> SemanticNegative
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceCard)
+                            .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(dotColor),
+                        )
+                        Text(
+                            text = feedback.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsGroupCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceCard)
+            .border(1.dp, HairlineBorder, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = TextPrimary,
+        )
+        content()
+    }
+}
+
+@Composable
+private fun StudioInputField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    isSecret: Boolean = false,
+) {
+    var isFocused by remember { mutableStateOf(false) }
+    var isRevealed by remember { mutableStateOf(false) }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(SurfaceRaised)
+                .border(
+                    width = 1.dp,
+                    color = if (isFocused) AccentAmber else HairlineBorder,
+                    shape = RoundedCornerShape(10.dp),
+                )
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier.weight(1f),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextMuted,
+                        maxLines = 1,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
+                    cursorBrush = SolidColor(AccentAmber),
+                    visualTransformation = if (isSecret && !isRevealed) {
+                        PasswordVisualTransformation()
+                    } else {
+                        VisualTransformation.None
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (isSecret) KeyboardType.Password else KeyboardType.Ascii,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focusState ->
+                            isFocused = focusState.isFocused
+                        },
+                )
+            }
+
+            if (isSecret) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { isRevealed = !isRevealed },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (isRevealed) {
+                            Icons.Outlined.VisibilityOff
+                        } else {
+                            Icons.Outlined.Visibility
+                        },
+                        contentDescription = if (isRevealed) "Gizle" else "Göster",
+                        tint = TextMuted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}

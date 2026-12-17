@@ -1,0 +1,63 @@
+package com.makapp.android
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.makapp.android.data.worker.SocialSyncScheduler
+import com.makapp.android.ui.MakAppApp
+import com.makapp.android.ui.theme.MakAppTheme
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(STATUS_BAR_SCRIM),
+            navigationBarStyle = SystemBarStyle.dark(NAV_BAR_SCRIM),
+        )
+
+        val appContainer = (application as MakAppApplication).container
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                appContainer.socialRepository.observeDashboard()
+                    .filter { !it.isRefreshing }
+                    .map { it.lastSyncedAtEpochMs to it.channels }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect {
+                        runCatching { appContainer.widgetSyncHook.onSynced(applicationContext) }
+                    }
+            }
+        }
+
+        setContent {
+            MakAppTheme {
+                MakAppApp(
+                    socialRepository = appContainer.socialRepository,
+                    settingsRepository = appContainer.settingsRepository,
+                    onScheduleSync = { hours ->
+                        SocialSyncScheduler.schedule(applicationContext, hours)
+                        lifecycleScope.launch {
+                            runCatching { appContainer.widgetSyncHook.onSynced(applicationContext) }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    private companion object {
+        const val STATUS_BAR_SCRIM = 0xFF141415.toInt()
+        const val NAV_BAR_SCRIM = 0xFF0F0F10.toInt()
+    }
+}

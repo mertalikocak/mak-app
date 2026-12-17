@@ -1,0 +1,48 @@
+package com.makapp.android
+
+import android.content.Context
+import androidx.glance.appwidget.updateAll
+import com.makapp.android.core.data.SettingsRepository
+import com.makapp.android.core.data.SocialRepository
+import com.makapp.android.data.local.MakAppDatabase
+import com.makapp.android.data.local.SettingsRepositoryImpl
+import com.makapp.android.data.remote.ApifyApiClient
+import com.makapp.android.data.remote.YouTubeApiClient
+import com.makapp.android.data.repository.SocialRepositoryImpl
+import com.makapp.android.data.worker.WidgetSyncHook
+import com.makapp.android.widget.SocialStatsWidget
+
+class AppContainer(context: Context) {
+    private val appContext: Context = context.applicationContext
+
+    val database: MakAppDatabase by lazy {
+        MakAppDatabase.getInstance(appContext)
+    }
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsRepositoryImpl(appContext)
+    }
+
+    private val youTubeApiClient: YouTubeApiClient by lazy {
+        YouTubeApiClient()
+    }
+
+    private val apifyApiClient: ApifyApiClient by lazy {
+        ApifyApiClient()
+    }
+
+    val socialRepository: SocialRepository by lazy {
+        SocialRepositoryImpl(
+            database = database,
+            settingsRepository = settingsRepository,
+            youTubeApiClient = youTubeApiClient,
+            apifyApiClient = apifyApiClient,
+        )
+    }
+
+    val widgetSyncHook: WidgetSyncHook by lazy {
+        WidgetSyncHook { syncContext ->
+            SocialStatsWidget().updateAll(syncContext)
+        }
+    }
+}
