@@ -270,4 +270,98 @@ class ApiParsingTest {
         assertEquals(426L, newest.comments)
         assertNotNull(newest.url)
     }
+
+    @Test
+    fun `instagram zero videoPlayCount falls back to positive videoViewCount`() {
+        val instagramJson = """
+            [
+              {
+                "username": "makappstudio",
+                "followersCount": 1200,
+                "latestPosts": [
+                  {
+                    "id": "p_fallback",
+                    "shortCode": "ABC123",
+                    "videoPlayCount": 0,
+                    "videoViewCount": 34500,
+                    "likesCount": 910,
+                    "commentsCount": 25,
+                    "timestamp": "2026-12-17T12:00:00Z"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val result = apifyClient.parseInstagramResponse(instagramJson, "makappstudio")
+        assertTrue(result is RemoteFetchResult.Success)
+        val data = (result as RemoteFetchResult.Success).data
+        assertEquals(34_500L, data.totalViews)
+        assertEquals(34_500L, data.recentVideos.first().views)
+    }
+
+    @Test
+    fun `instagram reels response parses play counts and merges into zero-view profile`() {
+        val profileJson = """
+            [
+              {
+                "username": "makappstudio",
+                "fullName": "MakApp Stüdyo",
+                "followersCount": 14500,
+                "latestPosts": [
+                  {
+                    "id": "1001",
+                    "shortCode": "ReelOne1",
+                    "url": "https://www.instagram.com/p/ReelOne1/",
+                    "caption": "Kamera Açısı Denemesi",
+                    "likesCount": 320,
+                    "commentsCount": 12,
+                    "timestamp": "2026-12-16T10:00:00Z"
+                  }
+                ]
+              }
+            ]
+        """.trimIndent()
+
+        val profileResult = apifyClient.parseInstagramResponse(profileJson, "makappstudio")
+        assertTrue(profileResult is RemoteFetchResult.Success)
+        val profileData = (profileResult as RemoteFetchResult.Success).data
+        assertEquals(0L, profileData.totalViews)
+
+        val reelsJson = """
+            [
+              {
+                "id": "9991001",
+                "shortCode": "ReelOne1",
+                "url": "https://www.instagram.com/reel/ReelOne1/",
+                "caption": "Kamera Açısı Denemesi",
+                "videoPlayCount": 82400,
+                "likesCount": 350,
+                "commentsCount": 15,
+                "timestamp": "2026-12-16T10:00:00Z"
+              },
+              {
+                "id": "9991002",
+                "shortCode": "ReelTwo2",
+                "url": "https://www.instagram.com/reel/ReelTwo2/",
+                "caption": "Yeni Mikrofon Testi",
+                "videoPlayCount": 41600,
+                "likesCount": 210,
+                "commentsCount": 8,
+                "timestamp": "2026-12-17T10:00:00Z"
+              }
+            ]
+        """.trimIndent()
+
+        val reels = apifyClient.parseInstagramReelsResponse(reelsJson)
+        assertEquals(2, reels.size)
+
+        val merged = apifyClient.mergeInstagramProfileWithReels(profileData, reels)
+        assertEquals(14_500L, merged.followers)
+        assertEquals(124_000L, merged.totalViews)
+        assertEquals(560L, merged.totalLikes)
+        assertEquals(2, merged.recentVideos.size)
+        assertEquals("ig_1001", merged.recentVideos.first { it.url?.contains("ReelOne1") == true }.id)
+        assertEquals(82_400L, merged.recentVideos.first { it.id == "ig_1001" }.views)
+    }
 }

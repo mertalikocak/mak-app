@@ -56,7 +56,19 @@ class ApifyApiClient(
                 .build()
 
             when (val httpResult = executePost(url, payload, "Instagram")) {
-                is HttpCallResult.Success -> parseInstagramResponse(httpResult.body, cleanUsername)
+                is HttpCallResult.Success -> {
+                    val parsed = parseInstagramResponse(httpResult.body, cleanUsername)
+                    if (parsed is RemoteFetchResult.Success && parsed.data.totalViews == 0L) {
+                        val reels = fetchInstagramReels(cleanToken, cleanUsername)
+                        if (reels.isNotEmpty()) {
+                            RemoteFetchResult.Success(mergeInstagramProfileWithReels(parsed.data, reels))
+                        } else {
+                            parsed
+                        }
+                    } else {
+                        parsed
+                    }
+                }
                 is HttpCallResult.Error -> RemoteFetchResult.Error(httpResult.message)
             }
         }
@@ -132,59 +144,14 @@ class ApifyApiClient(
             ?: profileObj.nestedLongOrNull("edge_followed_by", "count")
             ?: 0L
 
-        val postsArray = (profileObj["latestPosts"] as? JsonArray)
-            ?: (profileObj["posts"] as? JsonArray)
-            ?: JsonArray(emptyList())
+        val postObjects = buildList {
+            (profileObj["latestPosts"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.let(::addAll)
+            (profileObj["posts"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.let(::addAll)
+            (profileObj["latestIgtvVideos"] as? JsonArray)?.mapNotNull { it as? JsonObject }?.let(::addAll)
+        }
 
         val nowMs = nowProvider()
-        val recentVideos = postsArray
-            .mapIndexedNotNull { index, element ->
-                val postObj = element as? JsonObject ?: return@mapIndexedNotNull null
-                val shortCode = postObj.stringOrNull("shortCode") ?: postObj.stringOrNull("shortcode")
-                val rawId = postObj.stringOrNull("id") ?: shortCode ?: "post_$index"
-                val views = firstNonNegativeLong(
-                    postObj.longOrNull("videoPlayCount"),
-                    postObj.longOrNull("videoViewCount"),
-                    postObj.longOrNull("viewsCount"),
-                    postObj.longOrNull("views"),
-                    postObj.longOrNull("playCount"),
-                )
-                val likes = firstNonNegativeLong(
-                    postObj.longOrNull("likesCount"),
-                    postObj.longOrNull("likeCount"),
-                    postObj.longOrNull("likes"),
-                )
-                val comments = firstNonNegativeLong(
-                    postObj.longOrNull("commentsCount"),
-                    postObj.longOrNull("commentCount"),
-                    postObj.longOrNull("comments"),
-                )
-                val caption = postObj.stringOrNull("caption")
-                    ?.lineSequence()
-                    ?.map { it.trim() }
-                    ?.firstOrNull { it.isNotEmpty() }
-                    ?.take(90)
-                    ?: "Instagram gönderisi"
-
-                val postUrl = postObj.stringOrNull("url")
-                    ?: shortCode?.let { "https://www.instagram.com/p/$it/" }
-
-                val publishedMs = parseTimestampMs(
-                    postObj["timestamp"] ?: postObj["takenAtTimestamp"] ?: postObj["taken_at_timestamp"],
-                    fallbackMs = nowMs - index * 1000L,
-                )
-
-                RecentVideo(
-                    id = "ig_$rawId",
-                    platform = PlatformType.INSTAGRAM,
-                    title = caption,
-                    views = views,
-                    likes = likes,
-                    comments = comments,
-                    publishedAtEpochMs = publishedMs,
-                    url = postUrl,
-                )
-            }
+        val recentVideos = parseInstagramPostObjects(postObjects, nowMs)
             .take(10)
             .sortedByDescending { it.publishedAtEpochMs }
 
@@ -202,6 +169,165 @@ class ApifyApiClient(
                 recentVideos = recentVideos,
             )
         )
+    }
+
+    internal suspend fun fetchInstagramReels(
+        token: String,
+        cleanUsername: String,
+    ): List<RecentVideo> {
+        val payload = buildJsonObject {
+            put("username", buildJsonArray { add(JsonPrimitive(cleanUsername)) })
+            put("resultsLimit", 20)
+        }.toString()
+
+        val url = baseUrl.newBuilder()
+            .addPathSegment("acts")
+            .addPathSegment("apify~instagram-reel-scraper")
+            .addPathSegment("run-sync-get-dataset-items")
+            .addQueryParameter("token", token)
+            .build()
+
+        return when (val httpResult = executePost(url, payload, "Instagram Reels")) {
+            is HttpCallResult.Success -> parseInstagramReelsResponse(httpResult.body)
+            is HttpCallResult.Error -> emptyList()
+        }
+    }
+
+    internal fun parseInstagramReelsResponse(responseBody: String): List<RecentVideo> {
+        val rootElement = runCatching { json.parseToJsonElement(responseBody) }.getOrNull() ?: return emptyList()
+        val items = rootElement as? JsonArray ?: return emptyList()
+        val postObjects = items.mapNotNull { it as? JsonObject }
+        return parseInstagramPostObjects(postObjects, nowProvider())
+    }
+
+    internal fun mergeInstagramProfileWithReels(
+        profile: RemoteChannelData,
+        reels: List<RecentVideo>,
+    ): RemoteChannelData {
+        if (reels.isEmpty()) return profile
+
+        val merged = LinkedHashMap<String, RecentVideo>()
+        val keyAliasMap = HashMap<String, String>()
+
+        fun registerAndMerge(video: RecentVideo) {
+            val shortCode = extractInstagramShortCode(video.url)
+            val existingKey = merged.keys.firstOrNull { it == video.id }
+                ?: shortCode?.let { keyAliasMap[it] }
+
+            if (existingKey == null) {
+                merged[video.id] = video
+                if (shortCode != null) {
+                    keyAliasMap[shortCode] = video.id
+                }
+            } else {
+                val existing = merged.getValue(existingKey)
+                val updated = existing.copy(
+                    title = if (existing.title == DEFAULT_IG_TITLE && video.title != DEFAULT_IG_TITLE) {
+                        video.title
+                    } else {
+                        existing.title
+                    },
+                    views = maxOf(existing.views, video.views),
+                    likes = maxOf(existing.likes, video.likes),
+                    comments = maxOf(existing.comments, video.comments),
+                    publishedAtEpochMs = maxOf(existing.publishedAtEpochMs, video.publishedAtEpochMs),
+                    url = existing.url ?: video.url,
+                )
+                merged[existingKey] = updated
+                if (shortCode != null) {
+                    keyAliasMap[shortCode] = existingKey
+                }
+            }
+        }
+
+        profile.recentVideos.forEach(::registerAndMerge)
+        reels.forEach(::registerAndMerge)
+
+        val allMerged = merged.values.sortedByDescending { it.publishedAtEpochMs }
+        val totalViews = allMerged.sumOf { it.views }
+        val totalLikes = maxOf(profile.totalLikes, allMerged.sumOf { it.likes })
+
+        return profile.copy(
+            totalViews = totalViews,
+            totalLikes = totalLikes,
+            recentVideos = allMerged.take(10),
+        )
+    }
+
+    private fun parseInstagramPostObjects(
+        postObjects: List<JsonObject>,
+        nowMs: Long,
+    ): List<RecentVideo> {
+        val seenIds = HashSet<String>()
+        return postObjects.mapIndexedNotNull { index, postObj ->
+            if (postObj.containsKey("error") && postObj["shortCode"] == null && postObj["id"] == null) {
+                return@mapIndexedNotNull null
+            }
+            val shortCode = postObj.stringOrNull("shortCode") ?: postObj.stringOrNull("shortcode")
+            val rawId = postObj.stringOrNull("id") ?: shortCode ?: "post_$index"
+            val id = "ig_$rawId"
+            if (!seenIds.add(id)) return@mapIndexedNotNull null
+
+            val views = firstPositiveLong(
+                postObj.longOrNull("videoPlayCount"),
+                postObj.longOrNull("videoViewCount"),
+                postObj.longOrNull("igPlayCount"),
+                postObj.longOrNull("viewsCount"),
+                postObj.longOrNull("views"),
+                postObj.longOrNull("playCount"),
+                postObj.longOrNull("play_count"),
+                postObj.longOrNull("view_count"),
+            )
+            val likes = firstNonNegativeLong(
+                postObj.longOrNull("likesCount"),
+                postObj.longOrNull("likeCount"),
+                postObj.longOrNull("likes"),
+            )
+            val comments = firstNonNegativeLong(
+                postObj.longOrNull("commentsCount"),
+                postObj.longOrNull("commentCount"),
+                postObj.longOrNull("comments"),
+            )
+            val caption = postObj.stringOrNull("caption")
+                ?.lineSequence()
+                ?.map { it.trim() }
+                ?.firstOrNull { it.isNotEmpty() }
+                ?.take(90)
+                ?: DEFAULT_IG_TITLE
+
+            val postUrl = postObj.stringOrNull("url")
+                ?: shortCode?.let { "https://www.instagram.com/p/$it/" }
+
+            val publishedMs = parseTimestampMs(
+                postObj["timestamp"] ?: postObj["takenAtTimestamp"] ?: postObj["taken_at_timestamp"],
+                fallbackMs = nowMs - index * 1000L,
+            )
+
+            RecentVideo(
+                id = id,
+                platform = PlatformType.INSTAGRAM,
+                title = caption,
+                views = views,
+                likes = likes,
+                comments = comments,
+                publishedAtEpochMs = publishedMs,
+                url = postUrl,
+            )
+        }
+    }
+
+    private fun extractInstagramShortCode(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val marker = when {
+            url.contains("/reel/") -> "/reel/"
+            url.contains("/p/") -> "/p/"
+            url.contains("/tv/") -> "/tv/"
+            else -> return null
+        }
+        return url.substringAfter(marker, "")
+            .substringBefore('/')
+            .substringBefore('?')
+            .takeIf { it.isNotBlank() }
     }
 
     internal fun parseTikTokResponse(
@@ -404,6 +530,13 @@ class ApifyApiClient(
         return parent.longOrNull(childKey)
     }
 
+    private fun firstPositiveLong(vararg values: Long?): Long {
+        for (value in values) {
+            if (value != null && value > 0L) return value
+        }
+        return 0L
+    }
+
     private fun firstNonNegativeLong(vararg values: Long?): Long {
         for (value in values) {
             if (value != null && value >= 0L) return value
@@ -427,6 +560,7 @@ class ApifyApiClient(
     }
 
     companion object {
+        private const val DEFAULT_IG_TITLE = "Instagram gönderisi"
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()

@@ -1,5 +1,24 @@
 # Changelog
 
+### [2026-12-18] - Instagram Reels View Count Fallback (`apify~instagram-reel-scraper`)
+
+**Summary:** Fixed Instagram view counts showing `0` when `apify~instagram-profile-scraper` returns unauthenticated `latestPosts` without `videoPlayCount`. Added `apify~instagram-reel-scraper` fallback and merge logic in `ApifyApiClient`.
+
+**Modified files:**
+- `app/src/main/java/com/makapp/android/data/remote/ApifyApiClient.kt`
+- `app/src/test/java/com/makapp/android/data/ApiParsingTest.kt`
+- `releases/MakApp-v1.0-phase1-debug.apk`
+
+**Technical details:**
+- Expanded `parseInstagramResponse` to read `latestIgtvVideos` alongside `latestPosts`/`posts` and prioritize `firstPositiveLong` across `videoPlayCount`, `videoViewCount`, `igPlayCount`, `viewsCount`, `views`, `playCount`, `play_count`, and `view_count` so a `0` field does not mask a populated counter.
+- Added `fetchInstagramReels`, `parseInstagramReelsResponse`, and `mergeInstagramProfileWithReels` to query `apify~instagram-reel-scraper` (`resultsLimit = 20`) whenever `profileData.totalViews == 0L`, deduplicating by ID or Instagram shortCode and updating `totalViews`, `totalLikes`, and `recentVideos`.
+
+**Tests:**
+- `gradlew.bat testDebugUnitTest assembleDebug`: `BUILD SUCCESSFUL in 35s`; 13/13 unit tests passed (`ApiParsingTest` 8/8, `SocialRepositoryTest` 5/5).
+- Updated `releases/MakApp-v1.0-phase1-debug.apk` (`20,107,011` bytes).
+
+---
+
 ### [2026-12-17] - MakApp Phase 1 Integration, Unslop Audit, Build & Docs
 
 **Summary:** Completed Phase 1 integration wiring across `AppContainer`, `MakAppApplication`, `MainActivity`, `AndroidManifest.xml`, and `strings.xml`; audited `ui/**` and `widget/**` against Dark Graphite Unslop standards; verified full unit test suite and debug APK assembly; and initialized `docs/` project memory files.
