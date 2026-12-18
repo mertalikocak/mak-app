@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">MakApp</string>
     <string name="widget_name">MakApp Sosyal</string>
+    <string name="wallet_widget_name">MakApp Cüzdan</string>
 </resources>

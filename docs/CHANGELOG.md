@@ -1,5 +1,27 @@
 # Changelog
 
+### [2026-12-18] - Cüzdan Glance Home Screen Widget (`WalletWidget`)
+
+**Summary:** Added a responsive Dark Graphite Jetpack Glance home screen widget (`MakApp Cüzdan`) showing Mert's monthly Net Bakiye, Gelir, Gider, Taksit yükü, upcoming card due date, and remaining installment debt, with one-tap Firestore refresh and direct navigation to the Cüzdan tab.
+
+**Modified files:**
+- Created: `app/src/main/java/com/makapp/android/widget/WalletWidget.kt`, `app/src/main/java/com/makapp/android/widget/RefreshWalletWidgetAction.kt`, `app/src/main/java/com/makapp/android/widget/WalletWidgetReceiver.kt`, `app/src/main/res/xml/wallet_widget_info.xml`
+- Modified: `app/src/main/java/com/makapp/android/core/data/WalletRepository.kt`, `app/src/main/java/com/makapp/android/data/repository/WalletRepositoryImpl.kt`, `app/src/main/java/com/makapp/android/widget/WidgetRepositoryProvider.kt`, `app/src/main/java/com/makapp/android/MakAppApplication.kt`, `app/src/main/java/com/makapp/android/MainActivity.kt`, `app/src/main/java/com/makapp/android/ui/MakAppApp.kt`, `app/src/main/res/values/strings.xml`, `app/src/main/AndroidManifest.xml`
+
+**Technical details:**
+- `WalletWidget` uses `SizeMode.Responsive` (Compact `180x110`, Medium `250x110`, Expanded `310x165`) and launches `MainActivity` with `start_tab=wallet` so tapping the widget opens directly on the Cüzdan tab.
+- `RefreshWalletWidgetAction` triggers `walletRepository.refresh()` (Firestore-only, zero Apify usage) and updates all `WalletWidget` instances.
+- `MainActivity` observes `walletRepository.observeWallet()` to keep `WalletWidget` synced after in-app changes.
+
+**Database changes:** None.
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 30s` (exit code 0, all unit tests passing, debug APK built).
+
+**Known issues:** None.
+
+---
+
 ### [2026-12-18] - v1.2 Release Bump & In-App APK Updater
 
 **Summary:** Bumped app version to `1.2` (`versionCode = 3`), implemented GitHub-hosted JSON manifest update checking and `FileProvider`-backed APK downloading/installation in `AppUpdateManager`, wired `"Uygulama ve Güncelleme"` UI into Ayarlar, and packaged `releases/MakApp-v1.2-debug.apk`.

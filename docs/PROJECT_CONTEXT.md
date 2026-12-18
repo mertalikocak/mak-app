@@ -110,7 +110,8 @@ set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\U
   - Implemented Phase 2 Cüzdan UI: `formatTry` in `Formatters.kt`, `WalletViewModel.kt`, and `WalletScreen.kt` (Dark Graphite Unslop layout with month switcher, net balance hero card, cards/statements, active installments with tap-to-confirm bottom sheet, recent entries, and header `+` quick-entry bottom sheet).
   - Wired Hane App settings & navigation: `AppSettings` (`SocialModels.kt`), `SettingsRepositoryImpl.kt`, `SettingsViewModel.kt`, `SettingsScreen.kt` (`"Hane App (Cüzdan)"` section), `AppContainer.kt`, `MainActivity.kt`, and `MakAppApp.kt`.
   - Implemented v1.2 version bump (`versionCode = 3`, `versionName = "1.2"`) and in-app APK updater: `AppUpdateManager.kt`, `update_file_paths.xml`, `FileProvider` + `REQUEST_INSTALL_PACKAGES` in `AndroidManifest.xml`, `"Uygulama ve Güncelleme"` card in `SettingsScreen.kt` / `SettingsViewModel.kt`, `AppUpdateManagerTest.kt` (4/4), `releases/version.json`, and `releases/MakApp-v1.2-debug.apk`.
-  - Verified full `gradlew.bat testDebugUnitTest assembleDebug` (25/25 unit tests passed, `releases\MakApp-v1.2-debug.apk` packaged at 20,227,597 bytes).
+  - Added Cüzdan Glance home screen widget (`WalletWidget`, `RefreshWalletWidgetAction`, `WalletWidgetReceiver`, `wallet_widget_info.xml`), `getWidgetSnapshot()` in `WalletRepository`, and `start_tab=wallet` deep-link support in `MainActivity` / `MakAppApp`.
+  - Verified full `gradlew.bat testDebugUnitTest assembleDebug` (`BUILD SUCCESSFUL in 30s`, all unit tests passed, `app\build\outputs\apk\debug\app-debug.apk` built).
 - **Remaining / incomplete work:** None for Phase 2 / v1.2 release; optional cleanup of unused `WalletPlaceholderScreen.kt`.
 - **Current implementation status:** Phase 1, Phase 2, and v1.2 in-app updater complete, building cleanly, and packaged for release.
 - **Known errors or blockers:** None.

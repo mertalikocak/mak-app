@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.Flow
 
 interface WalletRepository {
     fun observeWallet(): Flow<WalletDashboardState>
+    suspend fun getWidgetSnapshot(): WalletDashboardState
     suspend fun selectMonth(monthKey: String)
     suspend fun refresh(): SyncResult
     suspend fun addMertExpense(monthKey: String, description: String, amount: Double): SyncResult

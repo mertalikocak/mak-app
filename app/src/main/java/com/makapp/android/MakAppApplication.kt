@@ -2,6 +2,7 @@ package com.makapp.android
 
 import android.app.Application
 import com.makapp.android.core.data.SocialRepository
+import com.makapp.android.core.data.WalletRepository
 import com.makapp.android.core.model.AppSettings
 import com.makapp.android.data.worker.SocialSyncScheduler
 import com.makapp.android.data.worker.SocialSyncWorkerProvider
@@ -21,6 +22,9 @@ class MakAppApplication : Application(), WidgetRepositoryProvider, SocialSyncWor
 
     override val socialRepository: SocialRepository
         get() = container.socialRepository
+
+    override val walletRepository: WalletRepository
+        get() = container.walletRepository
 
     override val widgetSyncHook: WidgetSyncHook
         get() = container.widgetSyncHook

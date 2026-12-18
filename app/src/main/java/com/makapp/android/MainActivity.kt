@@ -8,9 +8,11 @@ import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.glance.appwidget.updateAll
 import com.makapp.android.data.worker.SocialSyncScheduler
 import com.makapp.android.ui.MakAppApp
 import com.makapp.android.ui.theme.MakAppTheme
+import com.makapp.android.widget.WalletWidget
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
@@ -40,12 +42,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                appContainer.walletRepository.observeWallet()
+                    .filter { !it.isRefreshing && !it.isMutating }
+                    .map { Triple(it.monthKey, it.lastSyncedAtEpochMs, it.mertNetBalance) }
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect {
+                        runCatching { WalletWidget().updateAll(applicationContext) }
+                    }
+            }
+        }
+
+        val initialStartTab = intent?.getStringExtra(WalletWidget.EXTRA_START_TAB)
+
         setContent {
             MakAppTheme {
                 MakAppApp(
                     socialRepository = appContainer.socialRepository,
                     walletRepository = appContainer.walletRepository,
                     settingsRepository = appContainer.settingsRepository,
+                    initialStartTab = initialStartTab,
                     onScheduleSync = { hours ->
                         SocialSyncScheduler.schedule(applicationContext, hours)
                         lifecycleScope.launch {

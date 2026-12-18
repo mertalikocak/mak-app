@@ -13,6 +13,7 @@ import com.makapp.android.data.remote.VaultWriteResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -92,6 +93,14 @@ class WalletRepositoryImpl(
                 lastAutoSyncKey = null
             }
         }
+    }
+
+    override suspend fun getWidgetSnapshot(): WalletDashboardState {
+        val settings = settingsRepository.getSettings()
+        if (isFirebaseConfigured(settings) && cachedVaultFlow.value == null) {
+            refresh()
+        }
+        return observeWallet().first()
     }
 
     override suspend fun selectMonth(monthKey: String) {

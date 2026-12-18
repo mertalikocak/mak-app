@@ -72,10 +72,15 @@ fun MakAppApp(
     walletRepository: WalletRepository,
     settingsRepository: SettingsRepository,
     onScheduleSync: (Int) -> Unit,
+    initialStartTab: String? = null,
     modifier: Modifier = Modifier,
 ) {
     MakAppTheme {
-        var selectedTab by rememberSaveable { mutableStateOf(MakAppTab.SOCIAL) }
+        var selectedTab by rememberSaveable {
+            mutableStateOf(
+                if (initialStartTab == "wallet") MakAppTab.WALLET else MakAppTab.SOCIAL,
+            )
+        }
 
         val socialViewModel: SocialViewModel = viewModel(
             factory = SocialViewModel.factory(socialRepository),
