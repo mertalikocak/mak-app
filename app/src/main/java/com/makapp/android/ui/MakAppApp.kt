@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.makapp.android.core.data.PersonalBudgetRepository
 import com.makapp.android.core.data.SettingsRepository
 import com.makapp.android.core.data.SocialRepository
 import com.makapp.android.core.data.WalletRepository
@@ -70,6 +71,7 @@ private enum class MakAppTab(
 fun MakAppApp(
     socialRepository: SocialRepository,
     walletRepository: WalletRepository,
+    personalBudgetRepository: PersonalBudgetRepository,
     settingsRepository: SettingsRepository,
     onScheduleSync: (Int) -> Unit,
     initialStartTab: String? = null,
@@ -86,7 +88,10 @@ fun MakAppApp(
             factory = SocialViewModel.factory(socialRepository),
         )
         val walletViewModel: WalletViewModel = viewModel(
-            factory = WalletViewModel.factory(walletRepository),
+            factory = WalletViewModel.factory(
+                walletRepository = walletRepository,
+                personalBudgetRepository = personalBudgetRepository,
+            ),
         )
         val settingsViewModel: SettingsViewModel = viewModel(
             factory = SettingsViewModel.factory(

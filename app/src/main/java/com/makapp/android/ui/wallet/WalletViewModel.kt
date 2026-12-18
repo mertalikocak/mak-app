@@ -3,7 +3,9 @@ package com.makapp.android.ui.wallet
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.makapp.android.core.data.PersonalBudgetRepository
 import com.makapp.android.core.data.WalletRepository
+import com.makapp.android.core.model.PersonalBudgetState
 import com.makapp.android.core.model.SyncResult
 import com.makapp.android.core.model.WalletDashboardState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ data class WalletFeedback(
 
 class WalletViewModel(
     private val walletRepository: WalletRepository,
+    private val personalBudgetRepository: PersonalBudgetRepository,
 ) : ViewModel() {
 
     val uiState: StateFlow<WalletDashboardState> = walletRepository.observeWallet()
@@ -28,6 +31,13 @@ class WalletViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),
             initialValue = WalletDashboardState(),
+        )
+
+    val budgetState: StateFlow<PersonalBudgetState> = personalBudgetRepository.observeBudget()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            initialValue = PersonalBudgetState(),
         )
 
     private val _feedback = MutableStateFlow<WalletFeedback?>(null)
@@ -146,6 +156,98 @@ class WalletViewModel(
         _feedback.value = null
     }
 
+    fun savePersonalBudget(
+        targetAmount: Double,
+        currentSpent: Double,
+        renewalDay: Int?,
+        salaryDay: Int?,
+    ) {
+        if (!targetAmount.isFinite() || targetAmount < 0.0 || !currentSpent.isFinite() || currentSpent < 0.0) {
+            _feedback.value = WalletFeedback(
+                message = "Hedef ve harcama tutarı sıfırdan küçük olamaz.",
+                isError = true,
+            )
+            return
+        }
+        if (renewalDay != null && renewalDay !in 1..31) {
+            _feedback.value = WalletFeedback(
+                message = "Yenilenme günü 1 ile 31 arasında olmalı.",
+                isError = true,
+            )
+            return
+        }
+        if (salaryDay != null && salaryDay !in 1..31) {
+            _feedback.value = WalletFeedback(
+                message = "Maaş günü 1 ile 31 arasında olmalı.",
+                isError = true,
+            )
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                personalBudgetRepository.updateBudget(
+                    targetAmount = targetAmount,
+                    currentSpent = currentSpent,
+                    renewalDayOfMonth = renewalDay,
+                    salaryDayOfMonth = salaryDay,
+                )
+            }.onSuccess {
+                _feedback.value = WalletFeedback(
+                    message = "Bireysel harcama hedefi güncellendi.",
+                    isError = false,
+                )
+            }.onFailure { throwable ->
+                _feedback.value = WalletFeedback(
+                    message = throwable.message ?: "Hedef kaydedilemedi.",
+                    isError = true,
+                )
+            }
+        }
+    }
+
+    fun addTodaySpend(amount: Double) {
+        if (!amount.isFinite() || amount <= 0.0) {
+            _feedback.value = WalletFeedback(
+                message = "Sıfırdan büyük bir harcama tutarı girin.",
+                isError = true,
+            )
+            return
+        }
+        viewModelScope.launch {
+            runCatching { personalBudgetRepository.addTodaySpend(amount) }
+                .onSuccess {
+                    _feedback.value = WalletFeedback(
+                        message = "Bugünkü harcama eklendi.",
+                        isError = false,
+                    )
+                }
+                .onFailure { throwable ->
+                    _feedback.value = WalletFeedback(
+                        message = throwable.message ?: "Harcama eklenemedi.",
+                        isError = true,
+                    )
+                }
+        }
+    }
+
+    fun resetPersonalSpent() {
+        viewModelScope.launch {
+            runCatching { personalBudgetRepository.resetSpent() }
+                .onSuccess {
+                    _feedback.value = WalletFeedback(
+                        message = "Mevcut bireysel harcamalar sıfırlandı.",
+                        isError = false,
+                    )
+                }
+                .onFailure { throwable ->
+                    _feedback.value = WalletFeedback(
+                        message = throwable.message ?: "Harcamalar sıfırlanamadı.",
+                        isError = true,
+                    )
+                }
+        }
+    }
+
     private fun launchMutation(
         successMessage: String,
         action: suspend () -> SyncResult,
@@ -186,11 +288,14 @@ class WalletViewModel(
         runCatching { YearMonth.parse(monthKey) }.getOrElse { YearMonth.now() }
 
     companion object {
-        fun factory(walletRepository: WalletRepository): ViewModelProvider.Factory =
+        fun factory(
+            walletRepository: WalletRepository,
+            personalBudgetRepository: PersonalBudgetRepository,
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                    return WalletViewModel(walletRepository) as T
+                    return WalletViewModel(walletRepository, personalBudgetRepository) as T
                 }
             }
     }

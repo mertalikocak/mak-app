@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
-  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.3-debug.apk",
-  "notes": "MakApp Cüzdan ana ekran widget'ı eklendi."
+  "versionCode": 5,
+  "versionName": "1.4",
+  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.4-debug.apk",
+  "notes": "Ücretsiz Instagram/TikTok sayfa okuyucu, Bireysel Harcama Hedefi ve geliştirilmiş Cüzdan widget'ı."
 }

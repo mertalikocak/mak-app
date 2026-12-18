@@ -21,6 +21,7 @@ import com.makapp.android.data.remote.ApifyApiClient
 import com.makapp.android.data.remote.InstagramDataSource
 import com.makapp.android.data.remote.RemoteChannelData
 import com.makapp.android.data.remote.RemoteFetchResult
+import com.makapp.android.data.remote.SocialWebProfileClient
 import com.makapp.android.data.remote.TikTokDataSource
 import com.makapp.android.data.remote.YouTubeApiClient
 import com.makapp.android.data.remote.YouTubeDataSource
@@ -53,6 +54,7 @@ class SocialRepositoryImpl(
         settingsRepository: SettingsRepository,
         youTubeApiClient: YouTubeApiClient = YouTubeApiClient(),
         apifyApiClient: ApifyApiClient = ApifyApiClient(),
+        socialWebProfileClient: SocialWebProfileClient = SocialWebProfileClient(),
         clock: Clock = Clock.systemDefaultZone(),
     ) : this(
         channelStatsDao = database.channelStatsDao(),
@@ -60,8 +62,12 @@ class SocialRepositoryImpl(
         recentVideoDao = database.recentVideoDao(),
         settingsRepository = settingsRepository,
         youTubeDataSource = youTubeApiClient,
-        instagramDataSource = apifyApiClient.asInstagramDataSource(),
-        tikTokDataSource = apifyApiClient.asTikTokDataSource(),
+        instagramDataSource = socialWebProfileClient.asHybridInstagramDataSource(
+            apifyApiClient.asInstagramDataSource(),
+        ),
+        tikTokDataSource = socialWebProfileClient.asHybridTikTokDataSource(
+            apifyApiClient.asTikTokDataSource(),
+        ),
         clock = clock,
     )
 
@@ -319,10 +325,10 @@ class SocialRepositoryImpl(
         if (settings.youtubeApiKey.isNotBlank() && settings.youtubeChannelInput.isNotBlank()) {
             add(PlatformType.YOUTUBE)
         }
-        if (settings.apifyToken.isNotBlank() && settings.instagramUsername.isNotBlank()) {
+        if (settings.instagramUsername.isNotBlank()) {
             add(PlatformType.INSTAGRAM)
         }
-        if (settings.apifyToken.isNotBlank() && settings.tiktokUsername.isNotBlank()) {
+        if (settings.tiktokUsername.isNotBlank()) {
             add(PlatformType.TIKTOK)
         }
     }

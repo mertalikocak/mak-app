@@ -55,6 +55,17 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                appContainer.personalBudgetRepository.observeBudget()
+                    .distinctUntilChanged()
+                    .drop(1)
+                    .collect {
+                        runCatching { WalletWidget().updateAll(applicationContext) }
+                    }
+            }
+        }
+
         val initialStartTab = intent?.getStringExtra(WalletWidget.EXTRA_START_TAB)
 
         setContent {
@@ -62,6 +73,7 @@ class MainActivity : ComponentActivity() {
                 MakAppApp(
                     socialRepository = appContainer.socialRepository,
                     walletRepository = appContainer.walletRepository,
+                    personalBudgetRepository = appContainer.personalBudgetRepository,
                     settingsRepository = appContainer.settingsRepository,
                     initialStartTab = initialStartTab,
                     onScheduleSync = { hours ->

@@ -110,14 +110,7 @@ fun SettingsScreen(
         }
 
         item(key = "apify_group") {
-            SettingsGroupCard(title = "Apify") {
-                StudioInputField(
-                    label = "Apify API token",
-                    value = uiState.apifyToken,
-                    onValueChange = viewModel::onApifyTokenChange,
-                    placeholder = "apify_api_...",
-                    isSecret = true,
-                )
+            SettingsGroupCard(title = "Instagram & TikTok") {
                 StudioInputField(
                     label = "Instagram kullanıcı adı",
                     value = uiState.instagramUsername,
@@ -129,6 +122,18 @@ fun SettingsScreen(
                     value = uiState.tiktokUsername,
                     onValueChange = viewModel::onTiktokUsernameChange,
                     placeholder = "kullaniciadi",
+                )
+                StudioInputField(
+                    label = "Apify Token (Opsiyonel Yedek)",
+                    value = uiState.apifyToken,
+                    onValueChange = viewModel::onApifyTokenChange,
+                    placeholder = "apify_api_...",
+                    isSecret = true,
+                )
+                Text(
+                    text = "Önce ücretsiz sayfa okuyucu ile çekilir; engellenirse Apify yedek olarak kullanılır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
                 )
             }
         }

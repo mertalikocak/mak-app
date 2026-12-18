@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.makapp.android.core.model.PersonalBudgetState
 import com.makapp.android.core.model.WalletCardSummary
 import com.makapp.android.core.model.WalletDashboardState
 import com.makapp.android.core.model.WalletEntryItem
@@ -86,12 +87,14 @@ fun WalletScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val budgetState by viewModel.budgetState.collectAsStateWithLifecycle()
     val feedback by viewModel.feedback.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var lastFeedbackIsError by remember { mutableStateOf(false) }
 
     var showQuickEntrySheet by remember { mutableStateOf(false) }
+    var showBudgetEditSheet by remember { mutableStateOf(false) }
     var selectedInstallment by remember { mutableStateOf<WalletInstallmentItem?>(null) }
 
     LaunchedEffect(feedback) {
@@ -130,6 +133,14 @@ fun WalletScreen(
                         isError = statusBanner.second,
                     )
                 }
+            }
+
+            item(key = "personal_budget") {
+                PersonalBudgetCard(
+                    budget = budgetState,
+                    onEditClick = { showBudgetEditSheet = true },
+                    onAddTodaySpend = viewModel::addTodaySpend,
+                )
             }
 
             item(key = "monthly_summary") {
@@ -215,6 +226,26 @@ fun WalletScreen(
             onConfirmPaid = {
                 viewModel.markInstallmentPaid(installment.id)
                 selectedInstallment = null
+            },
+        )
+    }
+
+    if (showBudgetEditSheet) {
+        PersonalBudgetEditBottomSheet(
+            budget = budgetState,
+            onDismiss = { showBudgetEditSheet = false },
+            onSave = { target, spent, renewalDay, salaryDay ->
+                viewModel.savePersonalBudget(
+                    targetAmount = target,
+                    currentSpent = spent,
+                    renewalDay = renewalDay,
+                    salaryDay = salaryDay,
+                )
+                showBudgetEditSheet = false
+            },
+            onResetSpent = {
+                viewModel.resetPersonalSpent()
+                showBudgetEditSheet = false
             },
         )
     }
@@ -1261,5 +1292,404 @@ private fun SheetDetailRow(
             style = MakAppTextStyles.tabularCell,
             color = TextPrimary,
         )
+    }
+}
+
+@Composable
+private fun PersonalBudgetCard(
+    budget: PersonalBudgetState,
+    onEditClick: () -> Unit,
+    onAddTodaySpend: (Double) -> Unit,
+) {
+    var todaySpendInput by remember { mutableStateOf("") }
+    var isSpendFocused by remember { mutableStateOf(false) }
+    val parsedSpend = todaySpendInput.trim().replace(',', '.').toDoubleOrNull()
+    val canAddSpend = parsedSpend != null && parsedSpend > 0.0
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(SurfaceCard)
+            .border(1.dp, HairlineBorder, RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Bireysel harcama hedefi",
+                style = MaterialTheme.typography.titleMedium,
+                color = TextPrimary,
+            )
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(SurfaceRaised)
+                    .border(1.dp, HairlineBorder, RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClick = onEditClick)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = if (budget.isConfigured) "Düzenle" else "Hedef belirle",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AccentAmber,
+                )
+            }
+        }
+
+        if (!budget.isConfigured) {
+            Text(
+                text = "Aylık bireysel harcama limitini, mevcut harcamalarını, hedef yenilenme ve maaş gününü belirleyerek günlük kalan bütçeni takip et.",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextSecondary,
+            )
+        } else {
+            val remaining = budget.remainingAmount
+            val isOverspent = remaining < 0.0
+            val headlineText = if (isOverspent) {
+                "-${formatTry(abs(remaining))}"
+            } else {
+                formatTry(remaining)
+            }
+            val helperCopy = if (isOverspent) {
+                "Bireysel hedef ${formatTry(abs(remaining))} aşıldı"
+            } else {
+                "Kalan ${formatTry(remaining)} bireysel harcayabilirsiniz"
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = headlineText,
+                    style = MakAppTextStyles.primaryMetric,
+                    color = if (isOverspent) SemanticNegative else SemanticPositive,
+                )
+                Text(
+                    text = helperCopy,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary,
+                )
+            }
+
+            if (budget.targetAmount > 0.0) {
+                val fillColor = when {
+                    isOverspent -> SemanticNegative
+                    budget.progressFraction >= 0.85f -> AccentAmber
+                    else -> SemanticPositive
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(SurfaceRaised),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(budget.progressFraction)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(fillColor),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "Harcanan: ${formatTry(budget.currentSpent)}",
+                            style = MakAppTextStyles.tabularMuted,
+                        )
+                        Text(
+                            text = "Hedef: ${formatTry(budget.targetAmount)}",
+                            style = MakAppTextStyles.tabularMuted,
+                        )
+                    }
+                }
+            }
+
+            if (budget.daysUntilRenewal != null || budget.daysUntilSalary != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    budget.daysUntilRenewal?.let { days ->
+                        BudgetCountdownPill(
+                            label = "Hedef yenilenme",
+                            dayNumber = budget.renewalDayOfMonth,
+                            daysRemaining = days,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    budget.daysUntilSalary?.let { days ->
+                        BudgetCountdownPill(
+                            label = "Maaş günü",
+                            dayNumber = budget.salaryDayOfMonth,
+                            daysRemaining = days,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 1.dp, color = HairlineBorder)
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Bugün ne harcadım?",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(SurfaceRaised)
+                            .border(
+                                width = 1.dp,
+                                color = if (isSpendFocused) AccentAmber else HairlineBorder,
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .padding(horizontal = 12.dp),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (todaySpendInput.isEmpty()) {
+                            Text(
+                                text = "Örn. 1000",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextMuted,
+                            )
+                        }
+                        BasicTextField(
+                            value = todaySpendInput,
+                            onValueChange = { input ->
+                                todaySpendInput = input.filter { it.isDigit() || it == ',' || it == '.' }
+                            },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = TextPrimary,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            cursorBrush = SolidColor(AccentAmber),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { isSpendFocused = it.isFocused },
+                        )
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .height(42.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (canAddSpend) AccentAmber else SurfaceRaised)
+                            .border(
+                                width = 1.dp,
+                                color = if (canAddSpend) AccentAmber else HairlineBorder,
+                                shape = RoundedCornerShape(10.dp),
+                            )
+                            .clickable(enabled = canAddSpend, role = Role.Button) {
+                                val valid = parsedSpend ?: return@clickable
+                                onAddTodaySpend(valid)
+                                todaySpendInput = ""
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Ekle",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = if (canAddSpend) BgPage else TextMuted,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BudgetCountdownPill(
+    label: String,
+    dayNumber: Int?,
+    daysRemaining: Int,
+    modifier: Modifier = Modifier,
+) {
+    val countdownText = if (daysRemaining == 0) "Bugün" else "$daysRemaining gün kaldı"
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(SurfaceRaised)
+            .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            text = if (dayNumber != null) "$label (${dayNumber}. gün)" else label,
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = countdownText,
+            style = MakAppTextStyles.tabularCell,
+            color = TextPrimary,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PersonalBudgetEditBottomSheet(
+    budget: PersonalBudgetState,
+    onDismiss: () -> Unit,
+    onSave: (targetAmount: Double, currentSpent: Double, renewalDay: Int?, salaryDay: Int?) -> Unit,
+    onResetSpent: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    fun formatInitialAmount(amount: Double): String =
+        if (amount <= 0.0) "" else if (amount % 1.0 == 0.0) amount.toLong().toString() else amount.toString()
+
+    var targetText by remember { mutableStateOf(formatInitialAmount(budget.targetAmount)) }
+    var spentText by remember { mutableStateOf(formatInitialAmount(budget.currentSpent)) }
+    var renewalDayText by remember { mutableStateOf(budget.renewalDayOfMonth?.toString().orEmpty()) }
+    var salaryDayText by remember { mutableStateOf(budget.salaryDayOfMonth?.toString().orEmpty()) }
+
+    val parsedTarget = targetText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+    val parsedSpent = spentText.trim().replace(',', '.').toDoubleOrNull() ?: 0.0
+    val parsedRenewal = renewalDayText.trim().toIntOrNull()?.takeIf { renewalDayText.isNotBlank() }
+    val parsedSalary = salaryDayText.trim().toIntOrNull()?.takeIf { salaryDayText.isNotBlank() }
+    val validDays = (renewalDayText.isBlank() || (parsedRenewal != null && parsedRenewal in 1..31)) &&
+        (salaryDayText.isBlank() || (parsedSalary != null && parsedSalary in 1..31))
+    val canSave = parsedTarget >= 0.0 && parsedSpent >= 0.0 && validDays
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceCard,
+        contentColor = TextPrimary,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = TextMuted.copy(alpha = 0.4f))
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Bireysel harcama hedefi",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                )
+                Text(
+                    text = "Cihazda yerel saklanır, Hane App verisini değiştirmez.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+
+            WalletInputField(
+                label = "Bireysel harcama hedefi (₺)",
+                value = targetText,
+                onValueChange = { input -> targetText = input.filter { it.isDigit() || it == ',' || it == '.' } },
+                placeholder = "30000",
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Next,
+            )
+
+            WalletInputField(
+                label = "Mevcut bireysel harcamalar (₺)",
+                value = spentText,
+                onValueChange = { input -> spentText = input.filter { it.isDigit() || it == ',' || it == '.' } },
+                placeholder = "25000",
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Next,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f)) {
+                    WalletInputField(
+                        label = "Yenilenme günü (1-31)",
+                        value = renewalDayText,
+                        onValueChange = { input -> renewalDayText = input.filter { it.isDigit() }.take(2) },
+                        placeholder = "Örn. 1",
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Next,
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    WalletInputField(
+                        label = "Maaş günü (1-31)",
+                        value = salaryDayText,
+                        onValueChange = { input -> salaryDayText = input.filter { it.isDigit() }.take(2) },
+                        placeholder = "Örn. 15",
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done,
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(TextPrimary)
+                    .clickable(enabled = canSave, role = Role.Button) {
+                        onSave(parsedTarget, parsedSpent, parsedRenewal, parsedSalary)
+                    }
+                    .alpha(if (canSave) 1f else 0.45f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Kaydet",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = BgPage,
+                )
+            }
+
+            if (budget.currentSpent > 0.0) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceRaised)
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button, onClick = onResetSpent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Mevcut harcamayı sıfırla",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
+            }
+        }
     }
 }

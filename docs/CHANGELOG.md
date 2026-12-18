@@ -1,5 +1,49 @@
 # Changelog
 
+### [2026-12-18] - Personal Spending Goal & Enhanced Cüzdan Widget
+
+**Summary:** Added standalone local **Bireysel Harcama Hedefi** tracking (`PersonalBudgetRepositoryImpl` backed by DataStore) with target amount, current spent, inline "Bugün ne harcadım?" quick addition, renewal & salary day countdowns, and upgraded `WalletWidget` to display the personal remaining budget, progress bar, countdown chips, and HaneApp monthly metrics.
+
+**Modified files:**
+- Created: `app/src/main/java/com/makapp/android/core/model/PersonalBudgetModels.kt`, `app/src/main/java/com/makapp/android/core/data/PersonalBudgetRepository.kt`, `app/src/main/java/com/makapp/android/data/local/PersonalBudgetRepositoryImpl.kt`, `app/src/test/java/com/makapp/android/data/PersonalBudgetCalculatorTest.kt`
+- Modified: `app/src/main/java/com/makapp/android/AppContainer.kt`, `app/src/main/java/com/makapp/android/MakAppApplication.kt`, `app/src/main/java/com/makapp/android/MainActivity.kt`, `app/src/main/java/com/makapp/android/ui/MakAppApp.kt`, `app/src/main/java/com/makapp/android/ui/wallet/WalletViewModel.kt`, `app/src/main/java/com/makapp/android/ui/wallet/WalletScreen.kt`, `app/src/main/java/com/makapp/android/widget/WidgetRepositoryProvider.kt`, `app/src/main/java/com/makapp/android/widget/WalletWidget.kt`, `app/src/main/res/xml/wallet_widget_info.xml`
+
+**Technical details:**
+- `PersonalBudgetCalculator.daysUntilDayOfMonth` computes remaining days to renewal/salary days (`1..31`) clamping to shorter months (e.g., February) and rolling to the next month once passed.
+- `WalletScreen` displays the `"Bireysel harcama hedefi"` card with remaining spend copy (`"Kalan X ₺ bireysel harcayabilirsiniz"`), progress bar, renewal/salary countdown pills, inline `"Bugün ne harcadım?"` input + `Ekle`, and `"Düzenle"` bottom sheet.
+- `WalletWidget` renders the personal budget block + progress bar + `Maaş` / `Yenilenme` countdown chips alongside HaneApp monthly metrics and expanded card/installment details, automatically updated when `personalBudgetRepository` changes.
+
+**Database changes:** None (new DataStore preferences file `makapp_personal_budget`).
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 35s`.
+
+**Known issues:** None.
+
+---
+
+### [2026-12-18] - Free Social Web Page Readers + Optional Apify Fallback
+
+**Summary:** Added free direct web/page readers (`SocialWebProfileClient`) for Instagram (`web_profile_info`) and TikTok (`__UNIVERSAL_DATA_FOR_REHYDRATION__` / `SIGI_STATE`) that always run first before falling back to `ApifyApiClient` only if blocked and an Apify token is configured.
+
+**Modified files:**
+- Created: `app/src/main/java/com/makapp/android/data/remote/SocialWebProfileClient.kt`, `app/src/test/java/com/makapp/android/data/SocialWebProfileClientTest.kt`
+- Modified: `app/src/main/java/com/makapp/android/data/repository/SocialRepositoryImpl.kt`, `app/src/main/java/com/makapp/android/AppContainer.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsScreen.kt`
+
+**Technical details:**
+- `SocialRepositoryImpl.configuredPlatforms` now enables Instagram and TikTok whenever their username is non-blank, removing the mandatory `apifyToken` requirement.
+- `SocialWebProfileClient.asHybridInstagramDataSource` / `asHybridTikTokDataSource` tries the zero-cost web reader first and invokes `ApifyApiClient` only on error when `apifyToken` is provided.
+- `SettingsScreen` relabels the Apify card to `"Instagram & TikTok"` with `"Apify Token (Opsiyonel Yedek)"`.
+
+**Database changes:** None.
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 46s`.
+
+**Known issues:** None.
+
+---
+
 ### [2026-12-18] - Cüzdan Glance Home Screen Widget (`WalletWidget`)
 
 **Summary:** Added a responsive Dark Graphite Jetpack Glance home screen widget (`MakApp Cüzdan`) showing Mert's monthly Net Bakiye, Gelir, Gider, Taksit yükü, upcoming card due date, and remaining installment debt, with one-tap Firestore refresh and direct navigation to the Cüzdan tab.
