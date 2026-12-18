@@ -5,7 +5,7 @@
 MakApp is a native Android personal studio application (Kotlin / Jetpack Compose) designed with a Dark Graphite editorial UI ("Unslop" design system) and Turkish copy.
 
 - **Phase 1 (Implemented):** Social media analytics dashboard (YouTube, Instagram, TikTok), encrypted/local DataStore API settings, Room offline cache & daily snapshot history, periodic WorkManager background sync, and an Android Glance home screen widget (`SocialStatsWidget`).
-- **Phase 2 (Planned):** Cüzdan (personal finance) integration synced with Hane App via Firebase.
+- **Phase 2 (Implemented):** Cüzdan (personal finance) tab synced with Hane App via Firebase Firestore REST API (`hane_vaults/main_data`), displaying Mert-only net balance, monthly income/expense, card shares, active installments with mark-as-paid, recent entries, quick-entry bottom sheet, and offline Turkish demo mode.
 
 ## Technology Stack
 
@@ -21,41 +21,42 @@ MakApp is a native Android personal studio application (Kotlin / Jetpack Compose
 
 Single-module Android app (`com.makapp.android`) with manual dependency injection via `AppContainer`:
 
-- `core/` — Pure domain models (`PlatformType`, `ChannelStats`, `DailySnapshot`, `RecentVideo`, `SocialDashboardState`, `AppSettings`, `SyncResult`) and repository interfaces (`SocialRepository`, `SettingsRepository`).
-- `data/` — Local Room database & DataStore preferences (`data/local/`), remote HTTP clients (`data/remote/`), repository synchronization/demo-seeding logic (`data/repository/`), and WorkManager worker/scheduler (`data/worker/`).
-- `ui/` — Compose theme, tabular number formatting, 3-tab bottom navigation shell (`Sosyal`, `Cüzdan`, `Ayarlar`), ViewModels, interactive multi-series `Canvas` chart, and settings form.
+- `core/` — Pure domain models (`SocialModels.kt`, `WalletModels.kt`) and repository interfaces (`SocialRepository`, `WalletRepository`, `SettingsRepository`).
+- `data/` — Local Room database & DataStore preferences (`data/local/`), remote HTTP clients (`data/remote/` including `HaneFirestoreClient` and `AppUpdateManager`), repository synchronization/calculation/demo-seeding logic (`data/repository/` including `WalletCalculator` and `WalletRepositoryImpl`), and WorkManager worker/scheduler (`data/worker/`).
+- `ui/` — Compose theme, tabular number formatting (`Formatters.kt`), 3-tab bottom navigation shell (`Sosyal`, `Cüzdan`, `Ayarlar`), ViewModels (`SocialViewModel`, `WalletViewModel`, `SettingsViewModel`), interactive multi-series `Canvas` chart, Cüzdan dashboard/sheets, and settings form.
 - `widget/` — Glance responsive home screen widget, refresh action callback, receiver, and `WidgetRepositoryProvider` abstraction.
 - Root wiring — `AppContainer`, `MakAppApplication`, and `MainActivity`.
 
 ## Directory Structure & Important Files
 
 - `app/src/main/java/com/makapp/android/`
-  - `AppContainer.kt` — Instantiates `MakAppDatabase`, `SettingsRepositoryImpl`, `YouTubeApiClient`, `ApifyApiClient`, `SocialRepositoryImpl`, and `WidgetSyncHook`.
+  - `AppContainer.kt` — Instantiates `MakAppDatabase`, `SettingsRepositoryImpl`, `YouTubeApiClient`, `ApifyApiClient`, `HaneFirestoreClient`, `AppUpdateManager`, `SocialRepositoryImpl`, `WalletRepositoryImpl`, and `WidgetSyncHook`.
   - `MakAppApplication.kt` — Implements `WidgetRepositoryProvider` and `SocialSyncWorkerProvider`; initializes `AppContainer` and schedules initial background sync on `Dispatchers.IO`.
   - `MainActivity.kt` — Enables edge-to-edge with dark system bar scrims (`#141415` status bar, `#0F0F10` nav bar), renders `MakAppTheme { MakAppApp(...) }`, wires `onScheduleSync`, and observes dashboard sync completion to update the Glance widget.
 - `core/`
-  - `core/model/SocialModels.kt`
-  - `core/data/SocialRepository.kt`
-  - `core/data/SettingsRepository.kt`
+  - `core/model/SocialModels.kt`, `WalletModels.kt`
+  - `core/data/SocialRepository.kt`, `WalletRepository.kt`, `SettingsRepository.kt`
 - `data/`
   - `data/local/Entities.kt`, `SocialDao.kt`, `MakAppDatabase.kt`, `SettingsRepositoryImpl.kt`
-  - `data/remote/RemoteModels.kt`, `YouTubeApiClient.kt`, `ApifyApiClient.kt`
-  - `data/repository/SocialRepositoryImpl.kt`
+  - `data/remote/RemoteModels.kt`, `YouTubeApiClient.kt`, `ApifyApiClient.kt`, `HaneFirestoreClient.kt`, `AppUpdateManager.kt`
+  - `data/repository/SocialRepositoryImpl.kt`, `WalletCalculator.kt`, `WalletRepositoryImpl.kt`
   - `data/worker/SocialSyncWorker.kt`, `SocialSyncScheduler.kt`
 - `ui/`
   - `ui/MakAppApp.kt`
   - `ui/theme/Color.kt`, `Type.kt`, `Theme.kt`
   - `ui/common/Formatters.kt`
   - `ui/social/SocialViewModel.kt`, `SocialTrendChart.kt`, `SocialDashboardScreen.kt`
-  - `ui/wallet/WalletPlaceholderScreen.kt`
+  - `ui/wallet/WalletViewModel.kt`, `WalletScreen.kt` (superseded placeholder `WalletPlaceholderScreen.kt` remains unused on disk)
   - `ui/settings/SettingsViewModel.kt`, `SettingsScreen.kt`
 - `widget/`
   - `widget/WidgetRepositoryProvider.kt`, `SocialStatsWidget.kt`, `RefreshWidgetAction.kt`, `SocialStatsWidgetReceiver.kt`
 - `res/`
-  - `res/xml/social_stats_widget_info.xml`, `res/drawable/ic_widget_refresh.xml`, `res/values/strings.xml`, `res/values/themes.xml`
-- `app/src/main/AndroidManifest.xml` — Registers `MakAppApplication`, `MainActivity`, and `SocialStatsWidgetReceiver` (`APPWIDGET_UPDATE`).
+  - `res/xml/social_stats_widget_info.xml`, `res/xml/update_file_paths.xml`, `res/drawable/ic_widget_refresh.xml`, `res/values/strings.xml`, `res/values/themes.xml`
+- `releases/`
+  - `releases/version.json`, `releases/MakApp-v1.2-debug.apk`
+- `app/src/main/AndroidManifest.xml` — Registers `MakAppApplication`, `MainActivity`, `SocialStatsWidgetReceiver` (`APPWIDGET_UPDATE`), `REQUEST_INSTALL_PACKAGES` permission, and `FileProvider` (`${applicationId}.fileprovider`).
 - `app/src/test/java/com/makapp/android/data/`
-  - `ApiParsingTest.kt`, `SocialRepositoryTest.kt`
+  - `ApiParsingTest.kt`, `SocialRepositoryTest.kt`, `WalletCalculatorTest.kt`, `AppUpdateManagerTest.kt`
 
 ## Database Schema (Room `makapp.db`, version 1)
 
@@ -67,30 +68,32 @@ Single-module Android app (`com.makapp.android`) with manual dependency injectio
 
 - **YouTube Data API v3 (`YouTubeApiClient`):** Calls `channels`, `playlistItems`, and `videos` endpoints under `https://www.googleapis.com/youtube/v3` using user-supplied API key and channel ID (`UC...`), `@handle`, or username/URL.
 - **Apify (`ApifyApiClient`):** Calls `run-sync-get-dataset-items` under `https://api.apify.com/v2` for `apify~instagram-profile-scraper` and `clockworks~tiktok-profile-scraper` using user-supplied Apify token and platform usernames.
-- **Demo Mode:** When no platform credentials are configured, `SocialRepositoryImpl` seeds local Turkish demo data (`MakApp Stüdyo` / `@makappstudio`, 7-day snapshots, 6 videos) and clears demo rows automatically once real data is synced.
+- **Hane App Firestore (`HaneFirestoreClient`):** Reads `https://firestore.googleapis.com/v1/projects/{projectId}/databases/(default)/documents/hane_vaults/main_data?key={apiKey}`. On writes (`addMertExpense`, `addMertIncome`, `markInstallmentPaid`), always re-fetches the latest document first and sends a surgical `PATCH` with `updateMask.fieldPaths` restricted to `guncellemeTarihi`, `updatedBy` (`"makapp_android"`), and the single target key (``veriler.`hane-gider-ay:YYYY-MM` `` or `veriler.hane_taksitler`) so sibling Hane App keys (e.g. Kota) remain untouched.
+- **In-App APK Updater (`AppUpdateManager`):** Fetches `https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/version.json` with `Cache-Control: no-cache`, compares remote `versionCode` against `BuildConfig.VERSION_CODE`, downloads APK updates into `cacheDir/updates/` with progress callbacks, checks `canRequestPackageInstalls`, and launches `FileProvider`-backed `ACTION_VIEW` install intents from Ayarlar (`"Uygulama ve Güncelleme"`).
+
+- **Demo Mode:** When no platform or Firebase credentials are configured, `SocialRepositoryImpl` seeds local Turkish demo data (`MakApp Stüdyo` / `@makappstudio`, 7-day snapshots, 6 videos) and `WalletRepositoryImpl` serves realistic in-memory Turkish demo wallet data for Mert with working demo mutations.
 
 ## Environment & Configuration Requirements
 
 - `JAVA_HOME`: `C:\Program Files\Android\Android Studio\jbr`
 - `ANDROID_HOME`: `C:\Users\MertAli\AppData\Local\Android\Sdk`
-- API keys/tokens (YouTube API key, Apify token) are stored locally on-device in DataStore (`makapp_settings`) via the Ayarlar screen; none are bundled in source or `BuildConfig`.
+- API keys/tokens (YouTube API key, Apify token, Firebase Project ID, Firebase Web API Key) are stored locally on-device in DataStore (`makapp_settings`) via the Ayarlar screen; none are bundled in source or `BuildConfig`.
 
 ## Current Development Status
 
-- Phase 1 implementation, integration wiring, Unslop UI/widget audit, unit tests, and debug APK build are complete.
-- Unit tests (`testDebugUnitTest`): 11/11 passed (0 failed, 0 skipped).
-- Debug APK (`assembleDebug`): built at `app\build\outputs\apk\debug\app-debug.apk`.
+- Phase 1 (Social dashboard + Glance widget), Phase 2 (Cüzdan / Hane App Firebase sync + Ayarlar wiring), and v1.2 in-app APK updater (`versionCode = 3`, `versionName = "1.2"`) are implemented, verified, and building cleanly.
+- Unit tests (`testDebugUnitTest`): 25/25 passed (0 failed, 0 skipped: `ApiParsingTest` 8/8, `AppUpdateManagerTest` 4/4, `SocialRepositoryTest` 5/5, `WalletCalculatorTest` 8/8).
+- Debug APK (`assembleDebug`): built at `app\build\outputs\apk\debug\app-debug.apk` and packaged at `releases\MakApp-v1.2-debug.apk` (20,227,597 bytes).
 
 ## Known Bugs & Limitations
 
-- Cüzdan tab (`WalletPlaceholderScreen`) is currently a Phase 2 placeholder with no Firebase or Hane App backend connection yet.
 - Glance `TextStyle` does not expose `fontFeatureSettings`, so `tnum` tabular numerals apply in Compose UI screens (`MakAppTextStyles`) but cannot be set on Glance widget text nodes.
-- Real API end-to-end sync requires user-supplied YouTube/Apify credentials at runtime; automated unit tests cover parsing and repository state transitions using fixtures/fakes.
+- Real API end-to-end sync requires user-supplied YouTube/Apify and Firebase credentials at runtime; automated unit tests cover parsing, Firestore surgical PATCH payloads, wallet calculations, and repository state transitions using fixtures/fakes.
+- Unused `WalletPlaceholderScreen.kt` from Phase 1 still remains in `ui/wallet/` (no longer referenced by `MakAppApp.kt`).
 
 ## Pending Tasks & Next Steps
 
-- Phase 2: Implement Cüzdan tab backed by Hane App Firebase synchronization (monthly income, monthly expense, card debts, remaining balance).
-- Optional manual device verification: install `app-debug.apk` on an Android device/emulator to verify the Glance widget placement and live YouTube/Apify sync.
+- Optional manual device verification: install `app-debug.apk` on an Android device/emulator to verify the Glance widget placement, live YouTube/Apify sync, and live Hane App Firestore sync/writes in Cüzdan.
 
 ## Build, Test, and Deployment Commands
 
@@ -103,14 +106,14 @@ set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\U
 ## Session Handoff
 
 - **Completed this session:**
-  - Created `AppContainer.kt` and wired `MakAppApplication.kt` (`WidgetRepositoryProvider`, `SocialSyncWorkerProvider`, non-blocking initial `SocialSyncScheduler.schedule`).
-  - Updated `MainActivity.kt` with dark edge-to-edge system bars (`0xFF141415` / `0xFF0F0F10`), `MakAppTheme { MakAppApp(...) }`, WorkManager schedule callback, and post-sync Glance widget updates.
-  - Registered `SocialStatsWidgetReceiver` in `AndroidManifest.xml` and added `widget_name` in `strings.xml`.
-  - Audited `ui/**` and `widget/**` against Unslop rules (all checks passed).
-  - Verified `gradlew.bat testDebugUnitTest assembleDebug` (11/11 unit tests passed) and `app\build\outputs\apk\debug\app-debug.apk` generated.
-- **Remaining / incomplete work:** Phase 2 Cüzdan / Hane App Firebase sync.
-- **Current implementation status:** Phase 1 complete and building cleanly.
+  - Implemented Phase 2 Cüzdan domain/data layer: `WalletModels.kt`, `WalletRepository.kt`, `HaneFirestoreClient.kt` (surgical REST PATCH with GET-before-PATCH and backticked `veriler` field masks), `WalletCalculator.kt` (Mert-only math excluding Kota and `tumGiderToplamlarindaHaric`), `WalletRepositoryImpl.kt` (live sync + Turkish demo mode), and `WalletCalculatorTest.kt` (8/8 unit tests).
+  - Implemented Phase 2 Cüzdan UI: `formatTry` in `Formatters.kt`, `WalletViewModel.kt`, and `WalletScreen.kt` (Dark Graphite Unslop layout with month switcher, net balance hero card, cards/statements, active installments with tap-to-confirm bottom sheet, recent entries, and header `+` quick-entry bottom sheet).
+  - Wired Hane App settings & navigation: `AppSettings` (`SocialModels.kt`), `SettingsRepositoryImpl.kt`, `SettingsViewModel.kt`, `SettingsScreen.kt` (`"Hane App (Cüzdan)"` section), `AppContainer.kt`, `MainActivity.kt`, and `MakAppApp.kt`.
+  - Implemented v1.2 version bump (`versionCode = 3`, `versionName = "1.2"`) and in-app APK updater: `AppUpdateManager.kt`, `update_file_paths.xml`, `FileProvider` + `REQUEST_INSTALL_PACKAGES` in `AndroidManifest.xml`, `"Uygulama ve Güncelleme"` card in `SettingsScreen.kt` / `SettingsViewModel.kt`, `AppUpdateManagerTest.kt` (4/4), `releases/version.json`, and `releases/MakApp-v1.2-debug.apk`.
+  - Verified full `gradlew.bat testDebugUnitTest assembleDebug` (25/25 unit tests passed, `releases\MakApp-v1.2-debug.apk` packaged at 20,227,597 bytes).
+- **Remaining / incomplete work:** None for Phase 2 / v1.2 release; optional cleanup of unused `WalletPlaceholderScreen.kt`.
+- **Current implementation status:** Phase 1, Phase 2, and v1.2 in-app updater complete, building cleanly, and packaged for release.
 - **Known errors or blockers:** None.
-- **Exact next recommended step:** Design and implement Phase 2 Cüzdan / Hane App Firebase sync integration in `core/`, `data/`, and `ui/wallet/`.
-- **Important files to inspect when continuing:** `app/src/main/java/com/makapp/android/AppContainer.kt`, `app/src/main/java/com/makapp/android/ui/MakAppApp.kt`, `app/src/main/java/com/makapp/android/ui/wallet/WalletPlaceholderScreen.kt`, `app/build.gradle.kts`.
-- **Tests still to be executed:** Instrumentation / manual device test for Glance home screen widget and live YouTube/Apify credentials when testing on device.
+- **Exact next recommended step:** Install `releases\MakApp-v1.2-debug.apk` on an Android device to verify live Hane App Firestore credentials and future GitHub-hosted OTA update checks.
+- **Important files to inspect when continuing:** `app/src/main/java/com/makapp/android/data/remote/HaneFirestoreClient.kt`, `app/src/main/java/com/makapp/android/data/remote/AppUpdateManager.kt`, `app/src/main/java/com/makapp/android/data/repository/WalletCalculator.kt`, `app/src/main/java/com/makapp/android/ui/wallet/WalletScreen.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsScreen.kt`.
+- **Tests still to be executed:** Manual/on-device verification with live Firebase Project ID & Web API Key against `hane_vaults/main_data` and OTA update flow.

@@ -62,6 +62,8 @@ data class AppSettings(
     val instagramUsername: String = "",
     val tiktokUsername: String = "",
     val syncIntervalHours: Int = 2,
+    val firebaseProjectId: String = "",
+    val firebaseApiKey: String = "",
 )
 
 sealed interface SyncResult {

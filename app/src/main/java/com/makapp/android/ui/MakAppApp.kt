@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.makapp.android.core.data.SettingsRepository
 import com.makapp.android.core.data.SocialRepository
+import com.makapp.android.core.data.WalletRepository
 import com.makapp.android.ui.settings.SettingsScreen
 import com.makapp.android.ui.settings.SettingsViewModel
 import com.makapp.android.ui.social.SocialDashboardScreen
@@ -53,7 +54,8 @@ import com.makapp.android.ui.theme.HairlineBorder
 import com.makapp.android.ui.theme.MakAppTheme
 import com.makapp.android.ui.theme.TextMuted
 import com.makapp.android.ui.theme.TextPrimary
-import com.makapp.android.ui.wallet.WalletPlaceholderScreen
+import com.makapp.android.ui.wallet.WalletScreen
+import com.makapp.android.ui.wallet.WalletViewModel
 
 private enum class MakAppTab(
     val label: String,
@@ -67,6 +69,7 @@ private enum class MakAppTab(
 @Composable
 fun MakAppApp(
     socialRepository: SocialRepository,
+    walletRepository: WalletRepository,
     settingsRepository: SettingsRepository,
     onScheduleSync: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -77,11 +80,15 @@ fun MakAppApp(
         val socialViewModel: SocialViewModel = viewModel(
             factory = SocialViewModel.factory(socialRepository),
         )
+        val walletViewModel: WalletViewModel = viewModel(
+            factory = WalletViewModel.factory(walletRepository),
+        )
         val settingsViewModel: SettingsViewModel = viewModel(
             factory = SettingsViewModel.factory(
                 settingsRepository = settingsRepository,
                 socialRepository = socialRepository,
                 onScheduleSync = onScheduleSync,
+                walletRepository = walletRepository,
             ),
         )
 
@@ -103,7 +110,7 @@ fun MakAppApp(
             ) {
                 when (selectedTab) {
                     MakAppTab.SOCIAL -> SocialDashboardScreen(viewModel = socialViewModel)
-                    MakAppTab.WALLET -> WalletPlaceholderScreen()
+                    MakAppTab.WALLET -> WalletScreen(viewModel = walletViewModel)
                     MakAppTab.SETTINGS -> SettingsScreen(viewModel = settingsViewModel)
                 }
             }

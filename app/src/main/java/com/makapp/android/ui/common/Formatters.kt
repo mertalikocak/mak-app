@@ -9,9 +9,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 private val TurkishLocale = Locale("tr", "TR")
+private val TurkishDecimalSymbols = DecimalFormatSymbols(TurkishLocale)
 private val IntegerFormatter = NumberFormat.getIntegerInstance(TurkishLocale)
+private val TryDecimalFormatter = DecimalFormat("#,##0.00", TurkishDecimalSymbols)
 private val CompactDecimalSymbols = DecimalFormatSymbols(Locale.US)
 private val OneDecimalFormatter = DecimalFormat("0.#", CompactDecimalSymbols)
 private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm", TurkishLocale)
@@ -60,3 +63,19 @@ fun formatAxisDate(dateIso: String): String = runCatching {
 fun formatFullDate(dateIso: String): String = runCatching {
     FullDateFormatter.format(LocalDate.parse(dateIso))
 }.getOrDefault(dateIso)
+
+fun formatTry(amount: Double): String {
+    if (!amount.isFinite()) return "0 ₺"
+    val roundedCents = (amount * 100.0).roundToLong()
+    if (roundedCents == 0L) return "0 ₺"
+    val formatted = if (roundedCents % 100L == 0L) {
+        synchronized(IntegerFormatter) {
+            IntegerFormatter.format(roundedCents / 100L)
+        }
+    } else {
+        synchronized(TryDecimalFormatter) {
+            TryDecimalFormatter.format(roundedCents / 100.0)
+        }
+    }
+    return "$formatted ₺"
+}

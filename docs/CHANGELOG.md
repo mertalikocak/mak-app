@@ -1,5 +1,60 @@
 # Changelog
 
+### [2026-12-18] - v1.2 Release Bump & In-App APK Updater
+
+**Summary:** Bumped app version to `1.2` (`versionCode = 3`), implemented GitHub-hosted JSON manifest update checking and `FileProvider`-backed APK downloading/installation in `AppUpdateManager`, wired `"Uygulama ve Güncelleme"` UI into Ayarlar, and packaged `releases/MakApp-v1.2-debug.apk`.
+
+**Modified files:**
+- Created: `app/src/main/java/com/makapp/android/data/remote/AppUpdateManager.kt`, `app/src/main/res/xml/update_file_paths.xml`, `app/src/test/java/com/makapp/android/data/AppUpdateManagerTest.kt`, `releases/version.json`, `releases/MakApp-v1.2-debug.apk`
+- Modified: `app/build.gradle.kts`, `app/src/main/AndroidManifest.xml`, `app/src/main/java/com/makapp/android/AppContainer.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsViewModel.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsScreen.kt`
+
+**Technical details:**
+- `AppUpdateManager` fetches `https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/version.json` with `Cache-Control: no-cache`, checks `release.versionCode > currentVersionCode`, streams APK downloads to `cacheDir/updates/MakApp-v{versionName}.apk` with progress reporting, verifies `canRequestPackageInstalls`, and launches `FileProvider` (`${applicationId}.fileprovider`) `ACTION_VIEW` install intents or unknown-sources settings intents.
+- `SettingsScreen` adds `"Uygulama ve Güncelleme"` (`SettingsGroupCard`) displaying `Sürüm v1.2 (3)`, `"Güncellemeleri denetle"`, conditional release notes + `AccentAmber` `"İndir ve yükle"` progress button, and semantic status banner.
+
+**Database changes:** None.
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 17s` (exit code 0).
+- Unit tests (`testDebugUnitTest`): 25/25 passed, 0 failed, 0 skipped (`ApiParsingTest` 8/8, `AppUpdateManagerTest` 4/4, `SocialRepositoryTest` 5/5, `WalletCalculatorTest` 8/8).
+- Release APK copied and verified: `releases\MakApp-v1.2-debug.apk` (`20,227,597` bytes, `versionCode = 3`, `versionName = "1.2"`).
+
+**Known issues:** None.
+
+---
+
+### [2026-12-18] - Phase 2 Cüzdan (Hane App Firestore Sync & Wallet UI)
+
+**Summary:** Implemented MakApp Phase 2 Cüzdan tab with Hane App Firestore REST synchronization (`hane_vaults/main_data`), Mert-only monthly expense/income/card/installment calculations (excluding Kota), Dark Graphite Unslop UI with quick-entry and installment confirmation bottom sheets, Ayarlar configuration fields, and full unit test verification.
+
+**Modified files:**
+- Created: `app/src/main/java/com/makapp/android/core/model/WalletModels.kt`
+- Created: `app/src/main/java/com/makapp/android/core/data/WalletRepository.kt`
+- Created: `app/src/main/java/com/makapp/android/data/remote/HaneFirestoreClient.kt`
+- Created: `app/src/main/java/com/makapp/android/data/repository/WalletCalculator.kt`
+- Created: `app/src/main/java/com/makapp/android/data/repository/WalletRepositoryImpl.kt`
+- Created: `app/src/main/java/com/makapp/android/ui/wallet/WalletViewModel.kt`
+- Created: `app/src/main/java/com/makapp/android/ui/wallet/WalletScreen.kt`
+- Created: `app/src/test/java/com/makapp/android/data/WalletCalculatorTest.kt`
+- Modified: `app/src/main/java/com/makapp/android/core/model/SocialModels.kt`, `app/src/main/java/com/makapp/android/data/local/SettingsRepositoryImpl.kt`, `app/src/main/java/com/makapp/android/ui/common/Formatters.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsViewModel.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsScreen.kt`, `app/src/main/java/com/makapp/android/AppContainer.kt`, `app/src/main/java/com/makapp/android/MainActivity.kt`, `app/src/main/java/com/makapp/android/ui/MakAppApp.kt`
+
+**Technical details:**
+- `HaneFirestoreClient` uses `OkHttpClient` + `kotlinx.serialization.json` against Firestore REST v1 `hane_vaults/main_data`. Every write (`addMertExpense`, `addMertIncome`, `markInstallmentPaid`) re-fetches the latest server document first and sends a surgical `PATCH` whose `updateMask.fieldPaths` contains only `guncellemeTarihi`, `updatedBy` (`"makapp_android"`), and the single target key (``veriler.`hane-gider-ay:YYYY-MM` `` or `veriler.hane_taksitler`).
+- `WalletCalculator` implements Mert-only finance logic without Kota: filters `tumGiderToplamlarindaHaric`, excludes `havsa` cards/installments, splits `ortak` credit card remainders 50/50 after subtracting individual lines, computes Mert's net balance, settlement summary, installment loads, and card due countdowns.
+- `WalletRepositoryImpl` observes `SettingsRepository` and serves realistic Turkish demo data with in-memory mutations when Firebase credentials are not configured.
+- `WalletScreen` and `SettingsScreen` follow Dark Graphite Unslop styling (no FAB, no gradients, no Kota UI, `tnum` tabular numerals, Turkish copy, display-first summary with unobtrusive `+` quick-entry and installment payment confirmation `ModalBottomSheet`s).
+
+**Database changes:** Added `firebase_project_id` and `firebase_api_key` keys to Preferences DataStore (`makapp_settings`).
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 26s` (exit code 0).
+- Unit tests (`testDebugUnitTest`): 21/21 passed, 0 failed, 0 skipped (`ApiParsingTest` 8/8, `SocialRepositoryTest` 5/5, `WalletCalculatorTest` 8/8).
+- Debug APK verified: `app\build\outputs\apk\debug\app-debug.apk` (`20,249,012` bytes).
+
+**Known issues:** Unused `WalletPlaceholderScreen.kt` remains on disk; live Firebase sync requires runtime credentials on device.
+
+---
+
 ### [2026-12-18] - Instagram Reels View Count Fallback (`apify~instagram-reel-scraper`)
 
 **Summary:** Fixed Instagram view counts showing `0` when `apify~instagram-profile-scraper` returns unauthenticated `latestPosts` without `videoPlayCount`. Added `apify~instagram-reel-scraper` fallback and merge logic in `ApifyApiClient`.

@@ -4,11 +4,15 @@ import android.content.Context
 import androidx.glance.appwidget.updateAll
 import com.makapp.android.core.data.SettingsRepository
 import com.makapp.android.core.data.SocialRepository
+import com.makapp.android.core.data.WalletRepository
 import com.makapp.android.data.local.MakAppDatabase
 import com.makapp.android.data.local.SettingsRepositoryImpl
 import com.makapp.android.data.remote.ApifyApiClient
+import com.makapp.android.data.remote.AppUpdateManager
+import com.makapp.android.data.remote.HaneFirestoreClient
 import com.makapp.android.data.remote.YouTubeApiClient
 import com.makapp.android.data.repository.SocialRepositoryImpl
+import com.makapp.android.data.repository.WalletRepositoryImpl
 import com.makapp.android.data.worker.WidgetSyncHook
 import com.makapp.android.widget.SocialStatsWidget
 
@@ -31,12 +35,27 @@ class AppContainer(context: Context) {
         ApifyApiClient()
     }
 
+    private val haneFirestoreClient: HaneFirestoreClient by lazy {
+        HaneFirestoreClient()
+    }
+
+    val appUpdateManager: AppUpdateManager by lazy {
+        AppUpdateManager()
+    }
+
     val socialRepository: SocialRepository by lazy {
         SocialRepositoryImpl(
             database = database,
             settingsRepository = settingsRepository,
             youTubeApiClient = youTubeApiClient,
             apifyApiClient = apifyApiClient,
+        )
+    }
+
+    val walletRepository: WalletRepository by lazy {
+        WalletRepositoryImpl(
+            settingsRepository = settingsRepository,
+            firestoreClient = haneFirestoreClient,
         )
     }
 

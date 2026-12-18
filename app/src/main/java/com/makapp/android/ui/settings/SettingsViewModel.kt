@@ -1,17 +1,25 @@
 package com.makapp.android.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.makapp.android.BuildConfig
 import com.makapp.android.core.data.SettingsRepository
 import com.makapp.android.core.data.SocialRepository
+import com.makapp.android.core.data.WalletRepository
 import com.makapp.android.core.model.AppSettings
 import com.makapp.android.core.model.SyncResult
+import com.makapp.android.data.remote.AppReleaseInfo
+import com.makapp.android.data.remote.AppUpdateManager
+import com.makapp.android.data.remote.UpdateCheckResult
+import com.makapp.android.data.remote.UpdateDownloadResult
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class SyncFeedbackTone {
     SUCCESS,
@@ -31,14 +39,25 @@ data class SettingsUiState(
     val instagramUsername: String = "",
     val tiktokUsername: String = "",
     val syncIntervalHours: Int = 2,
+    val firebaseProjectId: String = "",
+    val firebaseApiKey: String = "",
     val isSaving: Boolean = false,
     val syncFeedback: SyncFeedback? = null,
+    val isCheckingUpdate: Boolean = false,
+    val isDownloadingUpdate: Boolean = false,
+    val downloadProgress: Int? = null,
+    val availableRelease: AppReleaseInfo? = null,
+    val updateStatusMessage: String? = null,
+    val updateStatusTone: SyncFeedbackTone? = null,
+    val downloadedApkFile: File? = null,
 )
 
 class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val socialRepository: SocialRepository,
     private val onScheduleSync: (Int) -> Unit,
+    private val walletRepository: WalletRepository? = null,
+    private val appUpdateManager: AppUpdateManager = AppUpdateManager(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -55,6 +74,8 @@ class SettingsViewModel(
                         instagramUsername = saved.instagramUsername,
                         tiktokUsername = saved.tiktokUsername,
                         syncIntervalHours = saved.syncIntervalHours,
+                        firebaseProjectId = saved.firebaseProjectId,
+                        firebaseApiKey = saved.firebaseApiKey,
                     )
                 }
             }
@@ -85,6 +106,14 @@ class SettingsViewModel(
         _uiState.update { it.copy(syncIntervalHours = hours, syncFeedback = null) }
     }
 
+    fun onFirebaseProjectIdChanged(value: String) {
+        _uiState.update { it.copy(firebaseProjectId = value, syncFeedback = null) }
+    }
+
+    fun onFirebaseApiKeyChanged(value: String) {
+        _uiState.update { it.copy(firebaseApiKey = value, syncFeedback = null) }
+    }
+
     fun saveAndSync() {
         val current = _uiState.value
         if (current.isSaving) return
@@ -99,24 +128,26 @@ class SettingsViewModel(
                     instagramUsername = current.instagramUsername.trim().removePrefix("@"),
                     tiktokUsername = current.tiktokUsername.trim().removePrefix("@"),
                     syncIntervalHours = current.syncIntervalHours,
+                    firebaseProjectId = current.firebaseProjectId.trim(),
+                    firebaseApiKey = current.firebaseApiKey.trim(),
                 )
                 settingsRepository.updateSettings(updated)
                 onScheduleSync(updated.syncIntervalHours)
 
-                val feedback = when (val result = socialRepository.refreshAll(force = true)) {
-                    is SyncResult.Success -> SyncFeedback(
-                        message = "Ayarlar kaydedildi ve veriler senkronize edildi.",
-                        tone = SyncFeedbackTone.SUCCESS,
-                    )
-                    is SyncResult.Partial -> SyncFeedback(
-                        message = result.message.ifBlank { "Ayarlar kaydedildi, kısmi senkronizasyon tamamlandı." },
-                        tone = SyncFeedbackTone.PARTIAL,
-                    )
-                    is SyncResult.Error -> SyncFeedback(
-                        message = result.message.ifBlank { "Ayarlar kaydedildi ancak senkronizasyon tamamlanamadı." },
-                        tone = SyncFeedbackTone.ERROR,
-                    )
+                val socialResult = socialRepository.refreshAll(force = true)
+                val walletResult = if (
+                    walletRepository != null &&
+                    updated.firebaseProjectId.isNotBlank() &&
+                    updated.firebaseApiKey.isNotBlank()
+                ) {
+                    walletRepository.refresh()
+                } else {
+                    null
                 }
+                val feedback = buildSyncFeedback(
+                    socialResult = socialResult,
+                    walletResult = walletResult,
+                )
 
                 _uiState.update {
                     it.copy(
@@ -125,6 +156,8 @@ class SettingsViewModel(
                         apifyToken = updated.apifyToken,
                         instagramUsername = updated.instagramUsername,
                         tiktokUsername = updated.tiktokUsername,
+                        firebaseProjectId = updated.firebaseProjectId,
+                        firebaseApiKey = updated.firebaseApiKey,
                         isSaving = false,
                         syncFeedback = feedback,
                     )
@@ -143,11 +176,220 @@ class SettingsViewModel(
         }
     }
 
+    fun checkForUpdates() {
+        val current = _uiState.value
+        if (current.isCheckingUpdate || current.isDownloadingUpdate) return
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isCheckingUpdate = true,
+                    updateStatusMessage = null,
+                    updateStatusTone = null,
+                )
+            }
+            try {
+                when (
+                    val result = appUpdateManager.checkForUpdate(
+                        currentVersionCode = BuildConfig.VERSION_CODE,
+                        currentVersionName = BuildConfig.VERSION_NAME,
+                    )
+                ) {
+                    is UpdateCheckResult.Available -> {
+                        val cachedFile = _uiState.value.downloadedApkFile
+                            ?.takeIf { it.exists() && it.name.contains(result.release.versionName) }
+                        _uiState.update {
+                            it.copy(
+                                isCheckingUpdate = false,
+                                availableRelease = result.release,
+                                downloadedApkFile = cachedFile,
+                                updateStatusMessage = "Yeni sürüm mevcut: v${result.release.versionName}",
+                                updateStatusTone = SyncFeedbackTone.SUCCESS,
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        _uiState.update {
+                            it.copy(
+                                isCheckingUpdate = false,
+                                availableRelease = null,
+                                downloadedApkFile = null,
+                                updateStatusMessage = "Uygulama güncel (v${result.currentVersionName})",
+                                updateStatusTone = SyncFeedbackTone.SUCCESS,
+                            )
+                        }
+                    }
+                    is UpdateCheckResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isCheckingUpdate = false,
+                                updateStatusMessage = result.message.ifBlank { "Güncelleme denetlenemedi." },
+                                updateStatusTone = SyncFeedbackTone.ERROR,
+                            )
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isCheckingUpdate = false,
+                        updateStatusMessage = t.message ?: "Güncelleme denetlenirken bir hata oluştu.",
+                        updateStatusTone = SyncFeedbackTone.ERROR,
+                    )
+                }
+            }
+        }
+    }
+
+    fun downloadAndInstallUpdate(context: Context) {
+        val current = _uiState.value
+        val release = current.availableRelease ?: return
+        if (current.isDownloadingUpdate || current.isCheckingUpdate) return
+
+        val appContext = context.applicationContext
+        if (!appUpdateManager.canRequestPackageInstalls(appContext)) {
+            runCatching {
+                appContext.startActivity(appUpdateManager.buildUnknownSourcesIntent(appContext))
+            }
+            _uiState.update {
+                it.copy(
+                    updateStatusMessage = "Bilinmeyen kaynaklardan yüklemeye izin verdikten sonra tekrar dokunun.",
+                    updateStatusTone = SyncFeedbackTone.PARTIAL,
+                )
+            }
+            return
+        }
+
+        val existingFile = current.downloadedApkFile
+        if (existingFile != null && existingFile.exists()) {
+            launchInstallIntent(appContext, existingFile)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isDownloadingUpdate = true,
+                    downloadProgress = 0,
+                    updateStatusMessage = null,
+                    updateStatusTone = null,
+                )
+            }
+            try {
+                when (
+                    val result = appUpdateManager.downloadApk(appContext, release) { progress ->
+                        _uiState.update { it.copy(downloadProgress = progress.coerceIn(0, 100)) }
+                    }
+                ) {
+                    is UpdateDownloadResult.Downloaded -> {
+                        _uiState.update {
+                            it.copy(
+                                isDownloadingUpdate = false,
+                                downloadProgress = 100,
+                                downloadedApkFile = result.apkFile,
+                                updateStatusMessage = "Güncelleme indirildi. Kurulum başlatılıyor...",
+                                updateStatusTone = SyncFeedbackTone.SUCCESS,
+                            )
+                        }
+                        launchInstallIntent(appContext, result.apkFile)
+                    }
+                    is UpdateDownloadResult.Error -> {
+                        _uiState.update {
+                            it.copy(
+                                isDownloadingUpdate = false,
+                                downloadProgress = null,
+                                updateStatusMessage = result.message.ifBlank { "Güncelleme indirilemedi." },
+                                updateStatusTone = SyncFeedbackTone.ERROR,
+                            )
+                        }
+                    }
+                }
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        isDownloadingUpdate = false,
+                        downloadProgress = null,
+                        updateStatusMessage = t.message ?: "Güncelleme indirilirken bir hata oluştu.",
+                        updateStatusTone = SyncFeedbackTone.ERROR,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun launchInstallIntent(context: Context, apkFile: File) {
+        runCatching {
+            context.startActivity(appUpdateManager.buildInstallIntent(context, apkFile))
+        }.onFailure { throwable ->
+            _uiState.update {
+                it.copy(
+                    updateStatusMessage = throwable.message ?: "Kurulum başlatılamadı.",
+                    updateStatusTone = SyncFeedbackTone.ERROR,
+                )
+            }
+        }
+    }
+
+    private fun buildSyncFeedback(
+        socialResult: SyncResult,
+        walletResult: SyncResult?,
+    ): SyncFeedback {
+        if (walletResult == null) {
+            return when (socialResult) {
+                is SyncResult.Success -> SyncFeedback(
+                    message = "Ayarlar kaydedildi ve veriler senkronize edildi.",
+                    tone = SyncFeedbackTone.SUCCESS,
+                )
+                is SyncResult.Partial -> SyncFeedback(
+                    message = socialResult.message.ifBlank { "Ayarlar kaydedildi, kısmi senkronizasyon tamamlandı." },
+                    tone = SyncFeedbackTone.PARTIAL,
+                )
+                is SyncResult.Error -> SyncFeedback(
+                    message = socialResult.message.ifBlank { "Ayarlar kaydedildi ancak senkronizasyon tamamlanamadı." },
+                    tone = SyncFeedbackTone.ERROR,
+                )
+            }
+        }
+
+        if (socialResult is SyncResult.Success && walletResult is SyncResult.Success) {
+            return SyncFeedback(
+                message = "Ayarlar kaydedildi ve veriler senkronize edildi.",
+                tone = SyncFeedbackTone.SUCCESS,
+            )
+        }
+
+        val issues = buildList {
+            when (socialResult) {
+                is SyncResult.Partial -> add(socialResult.message.ifBlank { "Sosyal: kısmi senkronizasyon" })
+                is SyncResult.Error -> add(socialResult.message.ifBlank { "Sosyal: senkronizasyon hatası" })
+                is SyncResult.Success -> Unit
+            }
+            when (walletResult) {
+                is SyncResult.Partial -> add("Cüzdan: ${walletResult.message.ifBlank { "kısmi senkronizasyon" }}")
+                is SyncResult.Error -> add("Cüzdan: ${walletResult.message.ifBlank { "senkronizasyon hatası" }}")
+                is SyncResult.Success -> Unit
+            }
+        }
+
+        val tone = if (socialResult is SyncResult.Error && walletResult is SyncResult.Error) {
+            SyncFeedbackTone.ERROR
+        } else {
+            SyncFeedbackTone.PARTIAL
+        }
+
+        return SyncFeedback(
+            message = issues.joinToString(" | ").ifBlank { "Ayarlar kaydedildi, kısmi senkronizasyon tamamlandı." },
+            tone = tone,
+        )
+    }
+
     companion object {
         fun factory(
             settingsRepository: SettingsRepository,
             socialRepository: SocialRepository,
             onScheduleSync: (Int) -> Unit,
+            walletRepository: WalletRepository? = null,
+            appUpdateManager: AppUpdateManager = AppUpdateManager(),
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -155,6 +397,8 @@ class SettingsViewModel(
                     settingsRepository = settingsRepository,
                     socialRepository = socialRepository,
                     onScheduleSync = onScheduleSync,
+                    walletRepository = walletRepository,
+                    appUpdateManager = appUpdateManager,
                 ) as T
             }
         }

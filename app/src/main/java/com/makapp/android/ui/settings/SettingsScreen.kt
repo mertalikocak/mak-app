@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.makapp.android.BuildConfig
 import com.makapp.android.ui.theme.AccentAmber
 import com.makapp.android.ui.theme.BgPage
 import com.makapp.android.ui.theme.HairlineBorder
@@ -63,6 +66,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = modifier
@@ -125,6 +129,29 @@ fun SettingsScreen(
                     value = uiState.tiktokUsername,
                     onValueChange = viewModel::onTiktokUsernameChange,
                     placeholder = "kullaniciadi",
+                )
+            }
+        }
+
+        item(key = "hane_wallet_group") {
+            SettingsGroupCard(title = "Hane App (Cüzdan)") {
+                StudioInputField(
+                    label = "Project ID",
+                    value = uiState.firebaseProjectId,
+                    onValueChange = viewModel::onFirebaseProjectIdChanged,
+                    placeholder = "hane-app-...",
+                )
+                StudioInputField(
+                    label = "Firebase Web API Key",
+                    value = uiState.firebaseApiKey,
+                    onValueChange = viewModel::onFirebaseApiKeyChanged,
+                    placeholder = "AIza...",
+                    isSecret = true,
+                )
+                Text(
+                    text = "HaneApp Firestore (hane_vaults/main_data) ile senkronize edilir",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
                 )
             }
         }
@@ -193,36 +220,138 @@ fun SettingsScreen(
                 }
 
                 uiState.syncFeedback?.let { feedback ->
-                    val dotColor = when (feedback.tone) {
-                        SyncFeedbackTone.SUCCESS -> SemanticPositive
-                        SyncFeedbackTone.PARTIAL -> AccentAmber
-                        SyncFeedbackTone.ERROR -> SemanticNegative
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(SurfaceCard)
-                            .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
-                        )
-                        Text(
-                            text = feedback.message,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
-                        )
-                    }
+                    FeedbackStatusBanner(
+                        message = feedback.message,
+                        tone = feedback.tone,
+                        backgroundColor = SurfaceCard,
+                    )
                 }
             }
         }
+
+        item(key = "app_update_group") {
+            SettingsGroupCard(title = "Uygulama ve Güncelleme") {
+                Text(
+                    text = "Sürüm v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                    style = MakAppTextStyles.tabularMuted,
+                    color = TextMuted,
+                )
+
+                val checkEnabled = !uiState.isCheckingUpdate && !uiState.isDownloadingUpdate
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceRaised)
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                        .clickable(
+                            enabled = checkEnabled,
+                            role = Role.Button,
+                            onClick = viewModel::checkForUpdates,
+                        )
+                        .alpha(if (checkEnabled) 1f else 0.6f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (uiState.isCheckingUpdate) {
+                            "Denetleniyor..."
+                        } else {
+                            "Güncellemeleri denetle"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                }
+
+                uiState.availableRelease?.let { release ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Yeni sürüm: v${release.versionName}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = TextPrimary,
+                        )
+                        if (release.notes.isNotBlank()) {
+                            Text(
+                                text = release.notes,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        val downloadEnabled = !uiState.isDownloadingUpdate
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(44.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AccentAmber)
+                                .clickable(
+                                    enabled = downloadEnabled,
+                                    role = Role.Button,
+                                    onClick = { viewModel.downloadAndInstallUpdate(context) },
+                                )
+                                .alpha(if (downloadEnabled) 1f else 0.7f),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (uiState.isDownloadingUpdate) {
+                                    "İndiriliyor... %${uiState.downloadProgress ?: 0}"
+                                } else {
+                                    "İndir ve yükle"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                color = BgPage,
+                            )
+                        }
+                    }
+                }
+
+                val statusMessage = uiState.updateStatusMessage
+                val statusTone = uiState.updateStatusTone
+                if (statusMessage != null && statusTone != null) {
+                    FeedbackStatusBanner(
+                        message = statusMessage,
+                        tone = statusTone,
+                        backgroundColor = SurfaceRaised,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FeedbackStatusBanner(
+    message: String,
+    tone: SyncFeedbackTone,
+    backgroundColor: Color,
+) {
+    val dotColor = when (tone) {
+        SyncFeedbackTone.SUCCESS -> SemanticPositive
+        SyncFeedbackTone.PARTIAL -> AccentAmber
+        SyncFeedbackTone.ERROR -> SemanticNegative
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(backgroundColor)
+            .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(6.dp)
+                .clip(CircleShape)
+                .background(dotColor),
+        )
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary,
+        )
     }
 }
 

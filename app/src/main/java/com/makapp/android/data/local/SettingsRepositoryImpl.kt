@@ -50,6 +50,8 @@ class SettingsRepositoryImpl(
             prefs[KEY_INSTAGRAM_USERNAME] = settings.instagramUsername.trim().removePrefix("@")
             prefs[KEY_TIKTOK_USERNAME] = settings.tiktokUsername.trim().removePrefix("@")
             prefs[KEY_SYNC_INTERVAL_HOURS] = sanitizedInterval
+            prefs[KEY_FIREBASE_PROJECT_ID] = settings.firebaseProjectId.trim()
+            prefs[KEY_FIREBASE_API_KEY] = settings.firebaseApiKey.trim()
         }
     }
 
@@ -60,6 +62,8 @@ class SettingsRepositoryImpl(
         instagramUsername = this[KEY_INSTAGRAM_USERNAME].orEmpty(),
         tiktokUsername = this[KEY_TIKTOK_USERNAME].orEmpty(),
         syncIntervalHours = this[KEY_SYNC_INTERVAL_HOURS] ?: 2,
+        firebaseProjectId = this[KEY_FIREBASE_PROJECT_ID].orEmpty(),
+        firebaseApiKey = this[KEY_FIREBASE_API_KEY].orEmpty(),
     )
 
     private companion object {
@@ -69,5 +73,7 @@ class SettingsRepositoryImpl(
         val KEY_INSTAGRAM_USERNAME = stringPreferencesKey("instagram_username")
         val KEY_TIKTOK_USERNAME = stringPreferencesKey("tiktok_username")
         val KEY_SYNC_INTERVAL_HOURS = intPreferencesKey("sync_interval_hours")
+        val KEY_FIREBASE_PROJECT_ID = stringPreferencesKey("firebase_project_id")
+        val KEY_FIREBASE_API_KEY = stringPreferencesKey("firebase_api_key")
     }
 }

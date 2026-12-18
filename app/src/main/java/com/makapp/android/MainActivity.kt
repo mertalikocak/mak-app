@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
             MakAppTheme {
                 MakAppApp(
                     socialRepository = appContainer.socialRepository,
+                    walletRepository = appContainer.walletRepository,
                     settingsRepository = appContainer.settingsRepository,
                     onScheduleSync = { hours ->
                         SocialSyncScheduler.schedule(applicationContext, hours)
