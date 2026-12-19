@@ -1,5 +1,29 @@
 # Changelog
 
+### [2026-12-19] - Fix Official TikTok Scope, Instagram EAA Routing & Error Visibility
+
+**Summary:** Fixed TikTok `/v2/user/info/` requesting unauthorized `username` field, exposed `Instagram Hesap ID` in `SettingsScreen`, updated `InstagramGraphApiClient` fallback routing for `EAA...` tokens, and stopped `SocialRepositoryImpl` from masking official API failures behind web scraper errors.
+
+**Modified files:**
+- `app/src/main/java/com/makapp/android/data/remote/TikTokDisplayApiClient.kt`
+- `app/src/main/java/com/makapp/android/data/remote/InstagramGraphApiClient.kt`
+- `app/src/main/java/com/makapp/android/data/repository/SocialRepositoryImpl.kt`
+- `app/src/main/java/com/makapp/android/ui/settings/SettingsScreen.kt`
+
+**Technical details:**
+- Removed `username` from TikTok `user/info` query fields (`open_id,display_name,follower_count,likes_count,video_count`) so it matches Sandbox scopes (`user.info.basic,user.info.stats,video.list`).
+- Added `Instagram Hesap ID` input (`17841479861831553`) under **Instagram (Resmi API)** and fixed `resolveFacebookLinkedIgId` returning `null` instead of `"me"`.
+- Official Instagram/TikTok API clients now surface their actual API error directly when configured rather than falling back to the unauthenticated web reader.
+
+**Database changes:** None.
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 35s`.
+
+**Known issues:** None.
+
+---
+
 ### [2026-12-19] - Official Instagram Graph API & TikTok Display API (v1.5)
 
 **Summary:** Added official zero-cost **Instagram Graph API** (`InstagramGraphApiClient`) and **TikTok Display API v2** (`TikTokDisplayApiClient` with OAuth code exchange and automatic `refresh_token` renewal), prioritized ahead of free web page readers and optional Apify fallback, updated Ayarlar UI, bumped to `v1.5` (`versionCode = 6`), packaged `releases/MakApp-v1.5-debug.apk`, and pushed to `origin/main`.

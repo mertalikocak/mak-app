@@ -121,13 +121,19 @@ fun SettingsScreen(
                     isSecret = true,
                 )
                 StudioInputField(
+                    label = "Instagram Hesap ID (EAA token için)",
+                    value = uiState.instagramAccountId,
+                    onValueChange = viewModel::onInstagramAccountIdChange,
+                    placeholder = "17841479861831553",
+                )
+                StudioInputField(
                     label = "Instagram Kullanıcı Adı (Opsiyonel)",
                     value = uiState.instagramUsername,
                     onValueChange = viewModel::onInstagramUsernameChange,
                     placeholder = "kullaniciadi",
                 )
                 Text(
-                    text = "Meta Developer token'ı ücretsiz ve saatte 200 istek limiti ile çalışır.",
+                    text = "EAA token kullanıyorsan Meta panelindeki 1784... ile başlayan Instagram Hesap ID'yi gir.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )

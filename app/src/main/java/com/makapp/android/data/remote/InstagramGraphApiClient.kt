@@ -47,12 +47,23 @@ class InstagramGraphApiClient(
         }
 
         val useIgHost = cleanToken.startsWith("IG", ignoreCase = true)
-        val baseUrl = if (useIgHost) igGraphBaseUrl else fbGraphBaseUrl
-
-        val targetId = if (useIgHost) {
-            accountId.trim().ifBlank { "me" }
+        val explicitId = accountId.trim()
+        val resolvedLinkedId = if (!useIgHost && explicitId.isBlank()) {
+            resolveFacebookLinkedIgId(fbGraphBaseUrl, cleanToken, "")
         } else {
-            resolveFacebookLinkedIgId(baseUrl, cleanToken, accountId.trim())
+            null
+        }
+
+        val baseUrl = when {
+            useIgHost -> igGraphBaseUrl
+            explicitId.isNotBlank() || !resolvedLinkedId.isNullOrBlank() -> fbGraphBaseUrl
+            else -> igGraphBaseUrl
+        }
+
+        val targetId = when {
+            explicitId.isNotBlank() -> explicitId
+            !resolvedLinkedId.isNullOrBlank() -> resolvedLinkedId
+            else -> "me"
         }
 
         val profileUrl = baseUrl.newBuilder()
@@ -63,7 +74,14 @@ class InstagramGraphApiClient(
 
         val profileBody = when (val http = executeGet(profileUrl)) {
             is GraphHttpResult.Success -> http.body
-            is GraphHttpResult.Error -> return@withContext RemoteFetchResult.Error(http.message)
+            is GraphHttpResult.Error -> {
+                val hint = if (!useIgHost && explicitId.isBlank() && resolvedLinkedId.isNullOrBlank()) {
+                    " (EAA token için Ayarlar'dan Instagram Hesap ID'yi girin)"
+                } else {
+                    ""
+                }
+                return@withContext RemoteFetchResult.Error("${http.message}$hint")
+            }
         }
 
         val profile = parseProfileJson(profileBody, fallbackUsername)
@@ -114,7 +132,7 @@ class InstagramGraphApiClient(
         baseUrl: HttpUrl,
         accessToken: String,
         explicitId: String,
-    ): String {
+    ): String? {
         if (explicitId.isNotBlank()) return explicitId
         val accountsUrl = baseUrl.newBuilder()
             .addPathSegment("me")
@@ -128,7 +146,7 @@ class InstagramGraphApiClient(
             val resolved = parseLinkedIgAccountId(result.body)
             if (!resolved.isNullOrBlank()) return resolved
         }
-        return "me"
+        return null
     }
 
     private fun fetchMediaViews(

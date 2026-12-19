@@ -268,7 +268,7 @@ class TikTokDisplayApiClient(
     private fun executeUserInfoGet(accessToken: String): TikTokHttpResult {
         val url = openApiBaseUrl.newBuilder()
             .addPathSegments("user/info/")
-            .addQueryParameter("fields", "open_id,display_name,username,follower_count,likes_count,video_count")
+            .addQueryParameter("fields", "open_id,display_name,follower_count,likes_count,video_count")
             .build()
         val request = Request.Builder()
             .url(url)

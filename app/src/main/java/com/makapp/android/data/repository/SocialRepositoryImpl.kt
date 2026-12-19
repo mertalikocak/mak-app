@@ -325,14 +325,11 @@ class SocialRepositoryImpl(
     private suspend fun fetchInstagramWithPriority(settings: AppSettings): RemoteFetchResult {
         val official = officialInstagramClient
         if (official != null && settings.instagramAccessToken.isNotBlank()) {
-            val result = official.fetchProfile(
+            return official.fetchProfile(
                 accessToken = settings.instagramAccessToken,
                 accountId = settings.instagramAccountId,
                 fallbackUsername = settings.instagramUsername,
             )
-            if (result is RemoteFetchResult.Success || settings.instagramUsername.isBlank()) {
-                return result
-            }
         }
         return instagramDataSource.fetchProfile(
             token = settings.apifyToken,
@@ -345,11 +342,8 @@ class SocialRepositoryImpl(
         val hasOfficialSession = settings.tiktokAccessToken.isNotBlank() ||
             settings.tiktokRefreshToken.isNotBlank()
         if (official != null && hasOfficialSession) {
-            val result = official.fetchProfile(settings) { bundle ->
+            return official.fetchProfile(settings) { bundle ->
                 persistRefreshedTikTokTokens(bundle)
-            }
-            if (result is RemoteFetchResult.Success || settings.tiktokUsername.isBlank()) {
-                return result
             }
         }
         return tikTokDataSource.fetchProfile(
