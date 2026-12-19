@@ -1603,7 +1603,7 @@ private fun PersonalBudgetEditBottomSheet(
                     color = TextPrimary,
                 )
                 Text(
-                    text = "Cihazda yerel saklanır, Hane App verisini değiştirmez.",
+                    text = "Cihazda yerel saklanır. Yenilenme gününde mevcut harcama otomatik sıfırlanır, hedef sabit kalır.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )

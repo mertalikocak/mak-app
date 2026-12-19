@@ -19,10 +19,13 @@ import com.makapp.android.data.local.toDomain
 import com.makapp.android.data.local.toEntity
 import com.makapp.android.data.remote.ApifyApiClient
 import com.makapp.android.data.remote.InstagramDataSource
+import com.makapp.android.data.remote.InstagramGraphApiClient
 import com.makapp.android.data.remote.RemoteChannelData
 import com.makapp.android.data.remote.RemoteFetchResult
 import com.makapp.android.data.remote.SocialWebProfileClient
 import com.makapp.android.data.remote.TikTokDataSource
+import com.makapp.android.data.remote.TikTokDisplayApiClient
+import com.makapp.android.data.remote.TikTokTokenBundle
 import com.makapp.android.data.remote.YouTubeApiClient
 import com.makapp.android.data.remote.YouTubeDataSource
 import kotlinx.coroutines.Deferred
@@ -49,12 +52,17 @@ class SocialRepositoryImpl(
     private val clock: Clock = Clock.systemDefaultZone(),
 ) : SocialRepository {
 
+    private var officialInstagramClient: InstagramGraphApiClient? = null
+    private var officialTikTokClient: TikTokDisplayApiClient? = null
+
     constructor(
         database: MakAppDatabase,
         settingsRepository: SettingsRepository,
         youTubeApiClient: YouTubeApiClient = YouTubeApiClient(),
         apifyApiClient: ApifyApiClient = ApifyApiClient(),
         socialWebProfileClient: SocialWebProfileClient = SocialWebProfileClient(),
+        instagramGraphApiClient: InstagramGraphApiClient = InstagramGraphApiClient(),
+        tikTokDisplayApiClient: TikTokDisplayApiClient = TikTokDisplayApiClient(),
         clock: Clock = Clock.systemDefaultZone(),
     ) : this(
         channelStatsDao = database.channelStatsDao(),
@@ -69,7 +77,10 @@ class SocialRepositoryImpl(
             apifyApiClient.asTikTokDataSource(),
         ),
         clock = clock,
-    )
+    ) {
+        this.officialInstagramClient = instagramGraphApiClient
+        this.officialTikTokClient = tikTokDisplayApiClient
+    }
 
     private val syncMutex = Mutex()
     private val seedMutex = Mutex()
@@ -171,23 +182,13 @@ class SocialRepositoryImpl(
             if (PlatformType.INSTAGRAM in configured) {
                 put(
                     PlatformType.INSTAGRAM,
-                    async {
-                        instagramDataSource.fetchProfile(
-                            token = settings.apifyToken,
-                            username = settings.instagramUsername,
-                        )
-                    },
+                    async { fetchInstagramWithPriority(settings) },
                 )
             }
             if (PlatformType.TIKTOK in configured) {
                 put(
                     PlatformType.TIKTOK,
-                    async {
-                        tikTokDataSource.fetchProfile(
-                            token = settings.apifyToken,
-                            username = settings.tiktokUsername,
-                        )
-                    },
+                    async { fetchTikTokWithPriority(settings) },
                 )
             }
         }
@@ -321,14 +322,65 @@ class SocialRepositoryImpl(
         return Triple(0L, 0L, 0L)
     }
 
+    private suspend fun fetchInstagramWithPriority(settings: AppSettings): RemoteFetchResult {
+        val official = officialInstagramClient
+        if (official != null && settings.instagramAccessToken.isNotBlank()) {
+            val result = official.fetchProfile(
+                accessToken = settings.instagramAccessToken,
+                accountId = settings.instagramAccountId,
+                fallbackUsername = settings.instagramUsername,
+            )
+            if (result is RemoteFetchResult.Success || settings.instagramUsername.isBlank()) {
+                return result
+            }
+        }
+        return instagramDataSource.fetchProfile(
+            token = settings.apifyToken,
+            username = settings.instagramUsername,
+        )
+    }
+
+    private suspend fun fetchTikTokWithPriority(settings: AppSettings): RemoteFetchResult {
+        val official = officialTikTokClient
+        val hasOfficialSession = settings.tiktokAccessToken.isNotBlank() ||
+            settings.tiktokRefreshToken.isNotBlank()
+        if (official != null && hasOfficialSession) {
+            val result = official.fetchProfile(settings) { bundle ->
+                persistRefreshedTikTokTokens(bundle)
+            }
+            if (result is RemoteFetchResult.Success || settings.tiktokUsername.isBlank()) {
+                return result
+            }
+        }
+        return tikTokDataSource.fetchProfile(
+            token = settings.apifyToken,
+            username = settings.tiktokUsername,
+        )
+    }
+
+    private suspend fun persistRefreshedTikTokTokens(bundle: TikTokTokenBundle) {
+        val current = settingsRepository.getSettings()
+        settingsRepository.updateSettings(
+            current.copy(
+                tiktokAccessToken = bundle.accessToken,
+                tiktokRefreshToken = bundle.refreshToken.ifBlank { current.tiktokRefreshToken },
+                tiktokTokenExpiresAtEpochMs = bundle.expiresAtEpochMs,
+            )
+        )
+    }
+
     private fun configuredPlatforms(settings: AppSettings): Set<PlatformType> = buildSet {
         if (settings.youtubeApiKey.isNotBlank() && settings.youtubeChannelInput.isNotBlank()) {
             add(PlatformType.YOUTUBE)
         }
-        if (settings.instagramUsername.isNotBlank()) {
+        if (settings.instagramAccessToken.isNotBlank() || settings.instagramUsername.isNotBlank()) {
             add(PlatformType.INSTAGRAM)
         }
-        if (settings.tiktokUsername.isNotBlank()) {
+        if (
+            settings.tiktokAccessToken.isNotBlank() ||
+            settings.tiktokRefreshToken.isNotBlank() ||
+            settings.tiktokUsername.isNotBlank()
+        ) {
             add(PlatformType.TIKTOK)
         }
     }

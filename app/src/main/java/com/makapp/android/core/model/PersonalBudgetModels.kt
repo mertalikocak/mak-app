@@ -49,4 +49,18 @@ object PersonalBudgetCalculator {
         }
         return ChronoUnit.DAYS.between(today, targetDate).toInt()
     }
+
+    fun currentRenewalPeriodKey(dayOfMonth: Int?, today: LocalDate): String? {
+        if (dayOfMonth == null) return null
+        val clampedDay = dayOfMonth.coerceIn(1, 31)
+        val effectiveDay = minOf(clampedDay, today.lengthOfMonth())
+        val periodMonth = if (today.dayOfMonth >= effectiveDay) today else today.minusMonths(1)
+        val monthStr = periodMonth.monthValue.toString().padStart(2, '0')
+        return "${periodMonth.year}-$monthStr"
+    }
+
+    fun shouldAutoReset(lastPeriodKey: String?, dayOfMonth: Int?, today: LocalDate): Boolean {
+        val current = currentRenewalPeriodKey(dayOfMonth, today) ?: return false
+        return !lastPeriodKey.isNullOrBlank() && lastPeriodKey != current
+    }
 }

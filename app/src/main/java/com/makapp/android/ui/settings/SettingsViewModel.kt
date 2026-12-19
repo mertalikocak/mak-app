@@ -12,6 +12,8 @@ import com.makapp.android.core.model.AppSettings
 import com.makapp.android.core.model.SyncResult
 import com.makapp.android.data.remote.AppReleaseInfo
 import com.makapp.android.data.remote.AppUpdateManager
+import com.makapp.android.data.remote.TikTokDisplayApiClient
+import com.makapp.android.data.remote.TikTokTokenResult
 import com.makapp.android.data.remote.UpdateCheckResult
 import com.makapp.android.data.remote.UpdateDownloadResult
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,7 +39,16 @@ data class SettingsUiState(
     val youtubeChannelInput: String = "",
     val apifyToken: String = "",
     val instagramUsername: String = "",
+    val instagramAccessToken: String = "",
+    val instagramAccountId: String = "",
     val tiktokUsername: String = "",
+    val tiktokClientKey: String = "",
+    val tiktokClientSecret: String = "",
+    val tiktokCallbackInput: String = "",
+    val isTikTokConnected: Boolean = false,
+    val isConnectingTikTok: Boolean = false,
+    val tiktokConnectMessage: String? = null,
+    val tiktokConnectTone: SyncFeedbackTone? = null,
     val syncIntervalHours: Int = 2,
     val firebaseProjectId: String = "",
     val firebaseApiKey: String = "",
@@ -58,6 +69,7 @@ class SettingsViewModel(
     private val onScheduleSync: (Int) -> Unit,
     private val walletRepository: WalletRepository? = null,
     private val appUpdateManager: AppUpdateManager = AppUpdateManager(),
+    private val tikTokDisplayApiClient: TikTokDisplayApiClient = TikTokDisplayApiClient(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -72,7 +84,12 @@ class SettingsViewModel(
                         youtubeChannelInput = saved.youtubeChannelInput,
                         apifyToken = saved.apifyToken,
                         instagramUsername = saved.instagramUsername,
+                        instagramAccessToken = saved.instagramAccessToken,
+                        instagramAccountId = saved.instagramAccountId,
                         tiktokUsername = saved.tiktokUsername,
+                        tiktokClientKey = saved.tiktokClientKey,
+                        tiktokClientSecret = saved.tiktokClientSecret,
+                        isTikTokConnected = saved.tiktokRefreshToken.isNotBlank() || saved.tiktokAccessToken.isNotBlank(),
                         syncIntervalHours = saved.syncIntervalHours,
                         firebaseProjectId = saved.firebaseProjectId,
                         firebaseApiKey = saved.firebaseApiKey,
@@ -98,8 +115,132 @@ class SettingsViewModel(
         _uiState.update { it.copy(instagramUsername = value, syncFeedback = null) }
     }
 
+    fun onInstagramAccessTokenChange(value: String) {
+        _uiState.update { it.copy(instagramAccessToken = value, syncFeedback = null) }
+    }
+
+    fun onInstagramAccountIdChange(value: String) {
+        _uiState.update { it.copy(instagramAccountId = value, syncFeedback = null) }
+    }
+
     fun onTiktokUsernameChange(value: String) {
         _uiState.update { it.copy(tiktokUsername = value, syncFeedback = null) }
+    }
+
+    fun onTiktokClientKeyChange(value: String) {
+        _uiState.update { it.copy(tiktokClientKey = value, tiktokConnectMessage = null, syncFeedback = null) }
+    }
+
+    fun onTiktokClientSecretChange(value: String) {
+        _uiState.update { it.copy(tiktokClientSecret = value, tiktokConnectMessage = null, syncFeedback = null) }
+    }
+
+    fun onTiktokCallbackInputChange(value: String) {
+        _uiState.update { it.copy(tiktokCallbackInput = value, tiktokConnectMessage = null) }
+    }
+
+    fun buildTikTokAuthUrl(): String? {
+        val key = _uiState.value.tiktokClientKey.trim()
+        if (key.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    tiktokConnectMessage = "Önce TikTok Client Key girin.",
+                    tiktokConnectTone = SyncFeedbackTone.ERROR,
+                )
+            }
+            return null
+        }
+        return tikTokDisplayApiClient.buildAuthorizeUrl(key)
+    }
+
+    fun connectTikTokWithCode() {
+        val current = _uiState.value
+        if (current.isConnectingTikTok) return
+        val clientKey = current.tiktokClientKey.trim()
+        val clientSecret = current.tiktokClientSecret.trim()
+        val rawInput = current.tiktokCallbackInput.trim()
+
+        if (clientKey.isBlank() || clientSecret.isBlank() || rawInput.isBlank()) {
+            _uiState.update {
+                it.copy(
+                    tiktokConnectMessage = "Client Key, Client Secret ve yönlendirme linki/kodunu girin.",
+                    tiktokConnectTone = SyncFeedbackTone.ERROR,
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    isConnectingTikTok = true,
+                    tiktokConnectMessage = null,
+                    tiktokConnectTone = null,
+                )
+            }
+            when (val result = tikTokDisplayApiClient.exchangeCodeForToken(clientKey, clientSecret, rawInput)) {
+                is TikTokTokenResult.Success -> {
+                    val existing = settingsRepository.getSettings()
+                    val updated = existing.copy(
+                        tiktokClientKey = clientKey,
+                        tiktokClientSecret = clientSecret,
+                        tiktokAccessToken = result.bundle.accessToken,
+                        tiktokRefreshToken = result.bundle.refreshToken.ifBlank { existing.tiktokRefreshToken },
+                        tiktokTokenExpiresAtEpochMs = result.bundle.expiresAtEpochMs,
+                    )
+                    settingsRepository.updateSettings(updated)
+                    val refreshOutcome = runCatching { socialRepository.refreshAll(force = true) }.getOrNull()
+                    _uiState.update {
+                        it.copy(
+                            tiktokClientKey = clientKey,
+                            tiktokClientSecret = clientSecret,
+                            tiktokCallbackInput = "",
+                            isTikTokConnected = true,
+                            isConnectingTikTok = false,
+                            tiktokConnectMessage = if (refreshOutcome is SyncResult.Error) {
+                                "TikTok bağlandı, ancak veri çekilemedi: ${refreshOutcome.message}"
+                            } else {
+                                "TikTok hesabı başarıyla bağlandı ve veriler çekildi."
+                            },
+                            tiktokConnectTone = if (refreshOutcome is SyncResult.Error) {
+                                SyncFeedbackTone.PARTIAL
+                            } else {
+                                SyncFeedbackTone.SUCCESS
+                            },
+                        )
+                    }
+                }
+                is TikTokTokenResult.Error -> {
+                    _uiState.update {
+                        it.copy(
+                            isConnectingTikTok = false,
+                            tiktokConnectMessage = result.message,
+                            tiktokConnectTone = SyncFeedbackTone.ERROR,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun disconnectTikTok() {
+        viewModelScope.launch {
+            val existing = settingsRepository.getSettings()
+            settingsRepository.updateSettings(
+                existing.copy(
+                    tiktokAccessToken = "",
+                    tiktokRefreshToken = "",
+                    tiktokTokenExpiresAtEpochMs = 0L,
+                )
+            )
+            _uiState.update {
+                it.copy(
+                    isTikTokConnected = false,
+                    tiktokConnectMessage = "TikTok bağlantısı kaldırıldı.",
+                    tiktokConnectTone = SyncFeedbackTone.PARTIAL,
+                )
+            }
+        }
     }
 
     fun onSyncIntervalChange(hours: Int) {
@@ -121,12 +262,17 @@ class SettingsViewModel(
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true, syncFeedback = null) }
             try {
-                val updated = AppSettings(
+                val existing = settingsRepository.getSettings()
+                val updated = existing.copy(
                     youtubeApiKey = current.youtubeApiKey.trim(),
                     youtubeChannelInput = current.youtubeChannelInput.trim(),
                     apifyToken = current.apifyToken.trim(),
                     instagramUsername = current.instagramUsername.trim().removePrefix("@"),
+                    instagramAccessToken = current.instagramAccessToken.trim(),
+                    instagramAccountId = current.instagramAccountId.trim(),
                     tiktokUsername = current.tiktokUsername.trim().removePrefix("@"),
+                    tiktokClientKey = current.tiktokClientKey.trim(),
+                    tiktokClientSecret = current.tiktokClientSecret.trim(),
                     syncIntervalHours = current.syncIntervalHours,
                     firebaseProjectId = current.firebaseProjectId.trim(),
                     firebaseApiKey = current.firebaseApiKey.trim(),
@@ -155,7 +301,11 @@ class SettingsViewModel(
                         youtubeChannelInput = updated.youtubeChannelInput,
                         apifyToken = updated.apifyToken,
                         instagramUsername = updated.instagramUsername,
+                        instagramAccessToken = updated.instagramAccessToken,
+                        instagramAccountId = updated.instagramAccountId,
                         tiktokUsername = updated.tiktokUsername,
+                        tiktokClientKey = updated.tiktokClientKey,
+                        tiktokClientSecret = updated.tiktokClientSecret,
                         firebaseProjectId = updated.firebaseProjectId,
                         firebaseApiKey = updated.firebaseApiKey,
                         isSaving = false,

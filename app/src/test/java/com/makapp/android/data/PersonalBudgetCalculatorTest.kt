@@ -56,4 +56,35 @@ class PersonalBudgetCalculatorTest {
 
         assertFalse(PersonalBudgetState().isConfigured)
     }
+
+    @Test
+    fun `currentRenewalPeriodKey computes period across month and year boundaries`() {
+        assertNull(PersonalBudgetCalculator.currentRenewalPeriodKey(null, LocalDate.of(2026, 12, 18)))
+        assertEquals(
+            "2026-12",
+            PersonalBudgetCalculator.currentRenewalPeriodKey(15, LocalDate.of(2026, 12, 15)),
+        )
+        assertEquals(
+            "2026-12",
+            PersonalBudgetCalculator.currentRenewalPeriodKey(15, LocalDate.of(2026, 12, 18)),
+        )
+        assertEquals(
+            "2025-12",
+            PersonalBudgetCalculator.currentRenewalPeriodKey(15, LocalDate.of(2026, 1, 5)),
+        )
+        assertEquals(
+            "2026-02",
+            PersonalBudgetCalculator.currentRenewalPeriodKey(31, LocalDate.of(2026, 2, 28)),
+        )
+    }
+
+    @Test
+    fun `shouldAutoReset triggers only when stored period differs from current period`() {
+        val dec15 = LocalDate.of(2026, 12, 15)
+        assertFalse(PersonalBudgetCalculator.shouldAutoReset(null, 15, dec15))
+        assertFalse(PersonalBudgetCalculator.shouldAutoReset("", 15, dec15))
+        assertFalse(PersonalBudgetCalculator.shouldAutoReset("2026-12", 15, dec15))
+        assertTrue(PersonalBudgetCalculator.shouldAutoReset("2026-11", 15, dec15))
+        assertFalse(PersonalBudgetCalculator.shouldAutoReset("2026-11", null, dec15))
+    }
 }

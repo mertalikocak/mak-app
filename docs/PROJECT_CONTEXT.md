@@ -81,9 +81,8 @@ Single-module Android app (`com.makapp.android`) with manual dependency injectio
 
 ## Current Development Status
 
-- Phase 1 (Social dashboard + Glance widget), Phase 2 (Cüzdan / Hane App Firebase sync + Ayarlar wiring), and v1.2 in-app APK updater (`versionCode = 3`, `versionName = "1.2"`) are implemented, verified, and building cleanly.
-- Unit tests (`testDebugUnitTest`): 25/25 passed (0 failed, 0 skipped: `ApiParsingTest` 8/8, `AppUpdateManagerTest` 4/4, `SocialRepositoryTest` 5/5, `WalletCalculatorTest` 8/8).
-- Debug APK (`assembleDebug`): built at `app\build\outputs\apk\debug\app-debug.apk` and packaged at `releases\MakApp-v1.2-debug.apk` (20,227,597 bytes).
+- Phase 1 (Social dashboard + Glance widget), Phase 2 (Cüzdan / Hane App Firebase sync + Ayarlar wiring + Glance widget + standalone PersonalBudget), and v1.5 official Instagram Graph API + TikTok Display API (`versionCode = 6`, `versionName = "1.5"`) are implemented, verified, and building cleanly.
+- Debug APK (`assembleDebug`): built at `app\build\outputs\apk\debug\app-debug.apk` and packaged at `releases\MakApp-v1.5-debug.apk`.
 
 ## Known Bugs & Limitations
 
@@ -112,8 +111,9 @@ set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\U
   - Implemented v1.2 version bump (`versionCode = 3`, `versionName = "1.2"`) and in-app APK updater: `AppUpdateManager.kt`, `update_file_paths.xml`, `FileProvider` + `REQUEST_INSTALL_PACKAGES` in `AndroidManifest.xml`, `"Uygulama ve Güncelleme"` card in `SettingsScreen.kt` / `SettingsViewModel.kt`, `AppUpdateManagerTest.kt` (4/4), `releases/version.json`, and `releases/MakApp-v1.2-debug.apk`.
   - Added Cüzdan Glance home screen widget (`WalletWidget`, `RefreshWalletWidgetAction`, `WalletWidgetReceiver`, `wallet_widget_info.xml`), `getWidgetSnapshot()` in `WalletRepository`, and `start_tab=wallet` deep-link support in `MainActivity` / `MakAppApp`.
   - Added free direct web/page readers (`SocialWebProfileClient`) for Instagram & TikTok with optional `ApifyApiClient` fallback, removing mandatory Apify token requirement.
-  - Added standalone `PersonalBudgetRepository` (`PersonalBudgetModels.kt`, `PersonalBudgetRepositoryImpl.kt`), `"Bireysel harcama hedefi"` card + `"Bugün ne harcadım?"` inline input in `WalletScreen.kt`, and upgraded `WalletWidget.kt` with personal remaining budget, progress bar, and renewal/salary day countdowns.
-  - Verified full `gradlew.bat testDebugUnitTest assembleDebug` (`BUILD SUCCESSFUL in 35s`, all unit tests passed, `app\build\outputs\apk\debug\app-debug.apk` built).
+  - Added standalone `PersonalBudgetRepository` (`PersonalBudgetModels.kt`, `PersonalBudgetRepositoryImpl.kt`), `"Bireysel harcama hedefi"` card + `"Bugün ne harcadım?"` inline input in `WalletScreen.kt`, automatic spent reset on `renewalDayOfMonth` (keeping target fixed), and upgraded `WalletWidget.kt` with personal remaining budget, progress bar, and renewal/salary day countdowns.
+  - Added official Instagram Graph API (`InstagramGraphApiClient`) and TikTok Display API v2 (`TikTokDisplayApiClient` with OAuth code exchange + auto token refresh), prioritized ahead of web readers & Apify, updated Settings UI, bumped to `v1.5` (`versionCode = 6`), and packaged `releases\MakApp-v1.5-debug.apk`.
+  - Verified full `gradlew.bat testDebugUnitTest assembleDebug` (`BUILD SUCCESSFUL in 46s`, all unit tests passed, `releases\MakApp-v1.5-debug.apk` packaged).
 - **Remaining / incomplete work:** None for Phase 2 / v1.2 release; optional cleanup of unused `WalletPlaceholderScreen.kt`.
 - **Current implementation status:** Phase 1, Phase 2, and v1.2 in-app updater complete, building cleanly, and packaged for release.
 - **Known errors or blockers:** None.

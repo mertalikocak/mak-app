@@ -1,6 +1,6 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
-  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.4-debug.apk",
-  "notes": "Ücretsiz Instagram/TikTok sayfa okuyucu, Bireysel Harcama Hedefi ve geliştirilmiş Cüzdan widget'ı."
+  "versionCode": 6,
+  "versionName": "1.5",
+  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.5-debug.apk",
+  "notes": "Resmi Instagram Graph API, Resmi TikTok Display API (otomatik yenileme) ve Bireysel Hedef otomatik dönem sıfırlaması."
 }

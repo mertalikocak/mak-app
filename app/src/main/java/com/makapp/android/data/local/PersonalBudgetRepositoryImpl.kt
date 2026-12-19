@@ -2,11 +2,13 @@ package com.makapp.android.data.local
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.makapp.android.core.data.PersonalBudgetRepository
 import com.makapp.android.core.model.PersonalBudgetCalculator
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import java.io.IOException
 import java.time.Clock
 import java.time.LocalDate
@@ -33,6 +36,7 @@ class PersonalBudgetRepositoryImpl(
 
     override fun observeBudget(): Flow<PersonalBudgetState> {
         return dataStore.data
+            .onStart { syncRenewalPeriod() }
             .catch { throwable ->
                 if (throwable is IOException) {
                     emit(emptyPreferences())
@@ -44,6 +48,7 @@ class PersonalBudgetRepositoryImpl(
     }
 
     override suspend fun getBudgetSnapshot(): PersonalBudgetState {
+        syncRenewalPeriod()
         return observeBudget().first()
     }
 
@@ -55,13 +60,20 @@ class PersonalBudgetRepositoryImpl(
     ) {
         val safeTarget = targetAmount.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
         val safeSpent = currentSpent.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+        val today = LocalDate.now(clock)
         dataStore.edit { prefs ->
             prefs[KEY_TARGET_AMOUNT] = safeTarget
             prefs[KEY_CURRENT_SPENT] = safeSpent
             if (renewalDayOfMonth != null) {
-                prefs[KEY_RENEWAL_DAY] = renewalDayOfMonth.coerceIn(1, 31)
+                val clampedRenewal = renewalDayOfMonth.coerceIn(1, 31)
+                prefs[KEY_RENEWAL_DAY] = clampedRenewal
+                val periodKey = PersonalBudgetCalculator.currentRenewalPeriodKey(clampedRenewal, today)
+                if (periodKey != null) {
+                    prefs[KEY_LAST_PERIOD_KEY] = periodKey
+                }
             } else {
                 prefs.remove(KEY_RENEWAL_DAY)
+                prefs.remove(KEY_LAST_PERIOD_KEY)
             }
             if (salaryDayOfMonth != null) {
                 prefs[KEY_SALARY_DAY] = salaryDayOfMonth.coerceIn(1, 31)
@@ -73,23 +85,61 @@ class PersonalBudgetRepositoryImpl(
 
     override suspend fun addTodaySpend(amount: Double) {
         if (!amount.isFinite() || amount <= 0.0) return
+        val today = LocalDate.now(clock)
         dataStore.edit { prefs ->
+            syncRenewalPeriodInPrefs(prefs, today)
             val current = (prefs[KEY_CURRENT_SPENT] ?: 0.0).coerceAtLeast(0.0)
             prefs[KEY_CURRENT_SPENT] = current + amount
         }
     }
 
     override suspend fun resetSpent() {
+        val today = LocalDate.now(clock)
         dataStore.edit { prefs ->
             prefs[KEY_CURRENT_SPENT] = 0.0
+            val renewalDay = prefs[KEY_RENEWAL_DAY]?.coerceIn(1, 31)
+            val periodKey = PersonalBudgetCalculator.currentRenewalPeriodKey(renewalDay, today)
+            if (periodKey != null) {
+                prefs[KEY_LAST_PERIOD_KEY] = periodKey
+            } else {
+                prefs.remove(KEY_LAST_PERIOD_KEY)
+            }
+        }
+    }
+
+    private suspend fun syncRenewalPeriod() {
+        val today = LocalDate.now(clock)
+        dataStore.edit { prefs ->
+            syncRenewalPeriodInPrefs(prefs, today)
+        }
+    }
+
+    private fun syncRenewalPeriodInPrefs(prefs: MutablePreferences, today: LocalDate) {
+        val renewalDay = prefs[KEY_RENEWAL_DAY]?.coerceIn(1, 31)
+        val currentPeriod = PersonalBudgetCalculator.currentRenewalPeriodKey(renewalDay, today)
+        if (currentPeriod == null) {
+            prefs.remove(KEY_LAST_PERIOD_KEY)
+            return
+        }
+        val lastPeriod = prefs[KEY_LAST_PERIOD_KEY]
+        if (PersonalBudgetCalculator.shouldAutoReset(lastPeriod, renewalDay, today)) {
+            prefs[KEY_CURRENT_SPENT] = 0.0
+        }
+        if (lastPeriod != currentPeriod) {
+            prefs[KEY_LAST_PERIOD_KEY] = currentPeriod
         }
     }
 
     private fun Preferences.toPersonalBudgetState(today: LocalDate): PersonalBudgetState {
         val target = (this[KEY_TARGET_AMOUNT] ?: 0.0).coerceAtLeast(0.0)
-        val spent = (this[KEY_CURRENT_SPENT] ?: 0.0).coerceAtLeast(0.0)
         val renewalDay = this[KEY_RENEWAL_DAY]?.coerceIn(1, 31)
         val salaryDay = this[KEY_SALARY_DAY]?.coerceIn(1, 31)
+        val autoResetDue = PersonalBudgetCalculator.shouldAutoReset(
+            lastPeriodKey = this[KEY_LAST_PERIOD_KEY],
+            dayOfMonth = renewalDay,
+            today = today,
+        )
+        val spent = if (autoResetDue) 0.0 else (this[KEY_CURRENT_SPENT] ?: 0.0).coerceAtLeast(0.0)
         return PersonalBudgetState(
             targetAmount = target,
             currentSpent = spent,
@@ -105,5 +155,6 @@ class PersonalBudgetRepositoryImpl(
         val KEY_CURRENT_SPENT = doublePreferencesKey("current_spent")
         val KEY_RENEWAL_DAY = intPreferencesKey("renewal_day")
         val KEY_SALARY_DAY = intPreferencesKey("salary_day")
+        val KEY_LAST_PERIOD_KEY = stringPreferencesKey("last_renewal_period_key")
     }
 }

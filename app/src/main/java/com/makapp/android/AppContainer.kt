@@ -12,7 +12,9 @@ import com.makapp.android.data.local.SettingsRepositoryImpl
 import com.makapp.android.data.remote.ApifyApiClient
 import com.makapp.android.data.remote.AppUpdateManager
 import com.makapp.android.data.remote.HaneFirestoreClient
+import com.makapp.android.data.remote.InstagramGraphApiClient
 import com.makapp.android.data.remote.SocialWebProfileClient
+import com.makapp.android.data.remote.TikTokDisplayApiClient
 import com.makapp.android.data.remote.YouTubeApiClient
 import com.makapp.android.data.repository.SocialRepositoryImpl
 import com.makapp.android.data.repository.WalletRepositoryImpl
@@ -42,6 +44,14 @@ class AppContainer(context: Context) {
         SocialWebProfileClient()
     }
 
+    private val instagramGraphApiClient: InstagramGraphApiClient by lazy {
+        InstagramGraphApiClient()
+    }
+
+    val tikTokDisplayApiClient: TikTokDisplayApiClient by lazy {
+        TikTokDisplayApiClient()
+    }
+
     private val haneFirestoreClient: HaneFirestoreClient by lazy {
         HaneFirestoreClient()
     }
@@ -57,6 +67,8 @@ class AppContainer(context: Context) {
             youTubeApiClient = youTubeApiClient,
             apifyApiClient = apifyApiClient,
             socialWebProfileClient = socialWebProfileClient,
+            instagramGraphApiClient = instagramGraphApiClient,
+            tikTokDisplayApiClient = tikTokDisplayApiClient,
         )
     }
 

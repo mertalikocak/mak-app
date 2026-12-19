@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.makapp.android.core.data.SettingsRepository
@@ -52,6 +53,13 @@ class SettingsRepositoryImpl(
             prefs[KEY_SYNC_INTERVAL_HOURS] = sanitizedInterval
             prefs[KEY_FIREBASE_PROJECT_ID] = settings.firebaseProjectId.trim()
             prefs[KEY_FIREBASE_API_KEY] = settings.firebaseApiKey.trim()
+            prefs[KEY_INSTAGRAM_ACCESS_TOKEN] = settings.instagramAccessToken.trim()
+            prefs[KEY_INSTAGRAM_ACCOUNT_ID] = settings.instagramAccountId.trim()
+            prefs[KEY_TIKTOK_CLIENT_KEY] = settings.tiktokClientKey.trim()
+            prefs[KEY_TIKTOK_CLIENT_SECRET] = settings.tiktokClientSecret.trim()
+            prefs[KEY_TIKTOK_ACCESS_TOKEN] = settings.tiktokAccessToken.trim()
+            prefs[KEY_TIKTOK_REFRESH_TOKEN] = settings.tiktokRefreshToken.trim()
+            prefs[KEY_TIKTOK_TOKEN_EXPIRES_AT_MS] = settings.tiktokTokenExpiresAtEpochMs
         }
     }
 
@@ -64,6 +72,13 @@ class SettingsRepositoryImpl(
         syncIntervalHours = this[KEY_SYNC_INTERVAL_HOURS] ?: 2,
         firebaseProjectId = this[KEY_FIREBASE_PROJECT_ID].orEmpty(),
         firebaseApiKey = this[KEY_FIREBASE_API_KEY].orEmpty(),
+        instagramAccessToken = this[KEY_INSTAGRAM_ACCESS_TOKEN].orEmpty(),
+        instagramAccountId = this[KEY_INSTAGRAM_ACCOUNT_ID].orEmpty(),
+        tiktokClientKey = this[KEY_TIKTOK_CLIENT_KEY].orEmpty(),
+        tiktokClientSecret = this[KEY_TIKTOK_CLIENT_SECRET].orEmpty(),
+        tiktokAccessToken = this[KEY_TIKTOK_ACCESS_TOKEN].orEmpty(),
+        tiktokRefreshToken = this[KEY_TIKTOK_REFRESH_TOKEN].orEmpty(),
+        tiktokTokenExpiresAtEpochMs = this[KEY_TIKTOK_TOKEN_EXPIRES_AT_MS] ?: 0L,
     )
 
     private companion object {
@@ -75,5 +90,12 @@ class SettingsRepositoryImpl(
         val KEY_SYNC_INTERVAL_HOURS = intPreferencesKey("sync_interval_hours")
         val KEY_FIREBASE_PROJECT_ID = stringPreferencesKey("firebase_project_id")
         val KEY_FIREBASE_API_KEY = stringPreferencesKey("firebase_api_key")
+        val KEY_INSTAGRAM_ACCESS_TOKEN = stringPreferencesKey("instagram_access_token")
+        val KEY_INSTAGRAM_ACCOUNT_ID = stringPreferencesKey("instagram_account_id")
+        val KEY_TIKTOK_CLIENT_KEY = stringPreferencesKey("tiktok_client_key")
+        val KEY_TIKTOK_CLIENT_SECRET = stringPreferencesKey("tiktok_client_secret")
+        val KEY_TIKTOK_ACCESS_TOKEN = stringPreferencesKey("tiktok_access_token")
+        val KEY_TIKTOK_REFRESH_TOKEN = stringPreferencesKey("tiktok_refresh_token")
+        val KEY_TIKTOK_TOKEN_EXPIRES_AT_MS = longPreferencesKey("tiktok_token_expires_at_ms")
     }
 }

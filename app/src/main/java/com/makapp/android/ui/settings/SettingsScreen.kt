@@ -1,5 +1,7 @@
 package com.makapp.android.ui.settings
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -109,29 +111,178 @@ fun SettingsScreen(
             }
         }
 
-        item(key = "apify_group") {
-            SettingsGroupCard(title = "Instagram & TikTok") {
+        item(key = "instagram_group") {
+            SettingsGroupCard(title = "Instagram (Resmi API)") {
                 StudioInputField(
-                    label = "Instagram kullanıcı adı",
+                    label = "Instagram Access Token",
+                    value = uiState.instagramAccessToken,
+                    onValueChange = viewModel::onInstagramAccessTokenChange,
+                    placeholder = "IGA... veya EAA...",
+                    isSecret = true,
+                )
+                StudioInputField(
+                    label = "Instagram Kullanıcı Adı (Opsiyonel)",
                     value = uiState.instagramUsername,
                     onValueChange = viewModel::onInstagramUsernameChange,
                     placeholder = "kullaniciadi",
                 )
+                Text(
+                    text = "Meta Developer token'ı ücretsiz ve saatte 200 istek limiti ile çalışır.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+        }
+
+        item(key = "tiktok_group") {
+            SettingsGroupCard(title = "TikTok (Resmi Display API)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (uiState.isTikTokConnected) SemanticPositive else TextMuted,
+                                ),
+                        )
+                        Text(
+                            text = if (uiState.isTikTokConnected) {
+                                "TikTok bağlı (otomatik yenilenir)"
+                            } else {
+                                "Henüz bağlı değil"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (uiState.isTikTokConnected) SemanticPositive else TextSecondary,
+                        )
+                    }
+                    if (uiState.isTikTokConnected) {
+                        Text(
+                            text = "Bağlantıyı kes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button, onClick = viewModel::disconnectTikTok)
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
                 StudioInputField(
-                    label = "TikTok kullanıcı adı",
+                    label = "Client Key",
+                    value = uiState.tiktokClientKey,
+                    onValueChange = viewModel::onTiktokClientKeyChange,
+                    placeholder = "sbaw...",
+                )
+                StudioInputField(
+                    label = "Client Secret",
+                    value = uiState.tiktokClientSecret,
+                    onValueChange = viewModel::onTiktokClientSecretChange,
+                    placeholder = "...",
+                    isSecret = true,
+                )
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceRaised)
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                        .clickable(enabled = !uiState.isConnectingTikTok, role = Role.Button) {
+                            val authUrl = viewModel.buildTikTokAuthUrl() ?: return@clickable
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "1. Tarayıcıda TikTok ile Bağlan",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = AccentAmber,
+                    )
+                }
+
+                StudioInputField(
+                    label = "2. Yönlendirme Linki veya Kod",
+                    value = uiState.tiktokCallbackInput,
+                    onValueChange = viewModel::onTiktokCallbackInputChange,
+                    placeholder = "https://.../callback?code=...",
+                )
+
+                val canConnect = !uiState.isConnectingTikTok &&
+                    uiState.tiktokClientKey.isNotBlank() &&
+                    uiState.tiktokClientSecret.isNotBlank() &&
+                    uiState.tiktokCallbackInput.isNotBlank()
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (canConnect) AccentAmber else SurfaceRaised)
+                        .border(
+                            width = 1.dp,
+                            color = if (canConnect) AccentAmber else HairlineBorder,
+                            shape = RoundedCornerShape(10.dp),
+                        )
+                        .clickable(
+                            enabled = canConnect,
+                            role = Role.Button,
+                            onClick = viewModel::connectTikTokWithCode,
+                        )
+                        .alpha(if (canConnect || uiState.isConnectingTikTok) 1f else 0.6f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = if (uiState.isConnectingTikTok) "Bağlanıyor..." else "Bağlantıyı Tamamla",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (canConnect) BgPage else TextMuted,
+                    )
+                }
+
+                uiState.tiktokConnectMessage?.let { msg ->
+                    val tone = uiState.tiktokConnectTone ?: SyncFeedbackTone.PARTIAL
+                    FeedbackStatusBanner(
+                        message = msg,
+                        tone = tone,
+                        backgroundColor = SurfaceRaised,
+                    )
+                }
+
+                StudioInputField(
+                    label = "TikTok Kullanıcı Adı (Yedek)",
                     value = uiState.tiktokUsername,
                     onValueChange = viewModel::onTiktokUsernameChange,
                     placeholder = "kullaniciadi",
                 )
+            }
+        }
+
+        item(key = "apify_group") {
+            SettingsGroupCard(title = "Apify (Opsiyonel Yedek)") {
                 StudioInputField(
-                    label = "Apify Token (Opsiyonel Yedek)",
+                    label = "Apify Token",
                     value = uiState.apifyToken,
                     onValueChange = viewModel::onApifyTokenChange,
                     placeholder = "apify_api_...",
                     isSecret = true,
                 )
                 Text(
-                    text = "Önce ücretsiz sayfa okuyucu ile çekilir; engellenirse Apify yedek olarak kullanılır.",
+                    text = "Resmi API token'ı yoksa ücretsiz sayfa okuyucu ve ardından Apify yedek olarak çalışır.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )

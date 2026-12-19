@@ -1,5 +1,50 @@
 # Changelog
 
+### [2026-12-19] - Official Instagram Graph API & TikTok Display API (v1.5)
+
+**Summary:** Added official zero-cost **Instagram Graph API** (`InstagramGraphApiClient`) and **TikTok Display API v2** (`TikTokDisplayApiClient` with OAuth code exchange and automatic `refresh_token` renewal), prioritized ahead of free web page readers and optional Apify fallback, updated Ayarlar UI, bumped to `v1.5` (`versionCode = 6`), packaged `releases/MakApp-v1.5-debug.apk`, and pushed to `origin/main`.
+
+**Modified files:**
+- Created: `app/src/main/java/com/makapp/android/data/remote/InstagramGraphApiClient.kt`, `app/src/main/java/com/makapp/android/data/remote/TikTokDisplayApiClient.kt`, `app/src/test/java/com/makapp/android/data/OfficialSocialApiTest.kt`, `releases/MakApp-v1.5-debug.apk`
+- Modified: `app/build.gradle.kts`, `releases/version.json`, `app/src/main/java/com/makapp/android/core/model/SocialModels.kt`, `app/src/main/java/com/makapp/android/data/local/SettingsRepositoryImpl.kt`, `app/src/main/java/com/makapp/android/data/repository/SocialRepositoryImpl.kt`, `app/src/main/java/com/makapp/android/AppContainer.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsViewModel.kt`, `app/src/main/java/com/makapp/android/ui/settings/SettingsScreen.kt`
+
+**Technical details:**
+- `InstagramGraphApiClient` detects `IG...` (`graph.instagram.com/v21.0`) vs `EAA...` (`graph.facebook.com/v21.0`) tokens, fetches profile followers + recent media + video/Reels `views`/`plays` insights.
+- `TikTokDisplayApiClient` builds the Login Kit OAuth URL (`user.info.basic,user.info.stats,video.list`), extracts authorization codes from pasted callback URLs, exchanges/refreshes tokens via `open.tiktokapis.com/v2/oauth/token/`, and persists refreshed tokens via `SettingsRepository`.
+- `SocialRepositoryImpl` tries official APIs first when configured, falling back to `SocialWebProfileClient` and then `ApifyApiClient` only when a username/token fallback is provided.
+
+**Database changes:** None (`makapp_settings` DataStore adds Instagram & TikTok OAuth fields).
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 46s`.
+
+**Known issues:** None.
+
+---
+
+### [2026-12-18] - Automatic Personal Budget Reset on Renewal Day
+
+**Summary:** Added automatic period rollover reset for **Bireysel Harcama Hedefi** so `currentSpent` resets to `0.0` on the configured `renewalDayOfMonth` while preserving `targetAmount`, `renewalDayOfMonth`, and `salaryDayOfMonth`.
+
+**Modified files:**
+- `app/src/main/java/com/makapp/android/core/model/PersonalBudgetModels.kt`
+- `app/src/main/java/com/makapp/android/data/local/PersonalBudgetRepositoryImpl.kt`
+- `app/src/main/java/com/makapp/android/ui/wallet/WalletScreen.kt`
+- `app/src/test/java/com/makapp/android/data/PersonalBudgetCalculatorTest.kt`
+
+**Technical details:**
+- Added `PersonalBudgetCalculator.currentRenewalPeriodKey` and `shouldAutoReset` (`last_renewal_period_key` in DataStore).
+- `PersonalBudgetRepositoryImpl` runs `syncRenewalPeriodInPrefs` on `observeBudget()`, `getBudgetSnapshot()`, and before adding today's spend (`addTodaySpend`), ensuring seamless rollover without wiping prior values on initial setup.
+
+**Database changes:** None (`makapp_personal_budget` DataStore adds `last_renewal_period_key`).
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`: `BUILD SUCCESSFUL in 42s`.
+
+**Known issues:** None.
+
+---
+
 ### [2026-12-18] - Personal Spending Goal & Enhanced Cüzdan Widget
 
 **Summary:** Added standalone local **Bireysel Harcama Hedefi** tracking (`PersonalBudgetRepositoryImpl` backed by DataStore) with target amount, current spent, inline "Bugün ne harcadım?" quick addition, renewal & salary day countdowns, and upgraded `WalletWidget` to display the personal remaining budget, progress bar, countdown chips, and HaneApp monthly metrics.
