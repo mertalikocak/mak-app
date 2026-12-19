@@ -1,6 +1,6 @@
 {
-  "versionCode": 7,
-  "versionName": "1.6",
-  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.6-debug.apk",
-  "notes": "TikTok Display API scope düzeltmesi, Instagram Hesap ID alanı ve gerçek API hata gösterimi."
+  "versionCode": 8,
+  "versionName": "1.7",
+  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.7-debug.apk",
+  "notes": "Instagram Reels/medya izlenme (views/plays/reach) iyileştirmesi ve son 25 medya desteği."
 }

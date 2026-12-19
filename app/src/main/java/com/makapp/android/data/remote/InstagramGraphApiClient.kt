@@ -95,9 +95,9 @@ class InstagramGraphApiClient(
             .addPathSegment("media")
             .addQueryParameter(
                 "fields",
-                "id,caption,like_count,comments_count,media_type,permalink,timestamp",
+                "id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp",
             )
-            .addQueryParameter("limit", "10")
+            .addQueryParameter("limit", "25")
             .addQueryParameter("access_token", cleanToken)
             .build()
 
@@ -107,11 +107,7 @@ class InstagramGraphApiClient(
         }
 
         val enrichedVideos = rawMedia.map { item ->
-            val views = if (item.isVideo) {
-                fetchMediaViews(baseUrl, item.video.id, cleanToken)
-            } else {
-                0L
-            }
+            val views = fetchMediaViews(baseUrl, item.video.id, cleanToken, item.isVideo)
             item.video.copy(views = views)
         }.sortedByDescending { it.publishedAtEpochMs }
 
@@ -123,7 +119,7 @@ class InstagramGraphApiClient(
                 followers = profile.followers,
                 totalViews = enrichedVideos.sumOf { it.views },
                 totalLikes = enrichedVideos.sumOf { it.likes },
-                recentVideos = enrichedVideos,
+                recentVideos = enrichedVideos.take(10),
             )
         )
     }
@@ -153,8 +149,14 @@ class InstagramGraphApiClient(
         baseUrl: HttpUrl,
         mediaId: String,
         accessToken: String,
+        isVideo: Boolean,
     ): Long {
-        for (metric in listOf("views", "plays")) {
+        val metrics = if (isVideo) {
+            listOf("views", "plays", "ig_reels_aggregated_all_plays_count", "reach")
+        } else {
+            listOf("views", "reach")
+        }
+        for (metric in metrics) {
             val url = baseUrl.newBuilder()
                 .addPathSegment(mediaId)
                 .addPathSegment("insights")
@@ -215,7 +217,8 @@ class InstagramGraphApiClient(
             val id = item.graphStr("id")
             if (id.isBlank()) continue
             val mediaType = item.graphStr("media_type").uppercase()
-            val isVideo = mediaType == "VIDEO" || mediaType == "REELS"
+            val mediaProductType = item.graphStr("media_product_type").uppercase()
+            val isVideo = mediaType == "VIDEO" || mediaType == "REELS" || mediaProductType == "REELS"
             val caption = item.graphStr("caption")
             val title = caption.lineSequence().firstOrNull()?.trim().orEmpty()
                 .ifBlank { if (isVideo) "Instagram Reels" else "Instagram Gönderisi" }

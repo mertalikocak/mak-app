@@ -1,5 +1,18 @@
 # Changelog
 
+### [2026-12-19] - Instagram Insights View Fallback Upgrade (v1.7)
+
+**Summary:** Upgraded `InstagramGraphApiClient` to fetch up to 25 media items (`media_product_type` aware) and query insights metrics (`views` -> `plays` -> `ig_reels_aggregated_all_plays_count` -> `reach`), bumped to `v1.7` (`versionCode = 8`), packaged `releases/MakApp-v1.7-debug.apk`, and pushed to `origin/main`.
+
+**Modified files:**
+- `app/src/main/java/com/makapp/android/data/remote/InstagramGraphApiClient.kt`
+- `app/build.gradle.kts`, `releases/version.json`, `releases/MakApp-v1.7-debug.apk`
+
+**Tests:**
+- `cmd /c "set JAVA_HOME=C:\Program Files\Android\Android Studio\jbr&&set ANDROID_HOME=C:\Users\MertAli\AppData\Local\Android\Sdk&&gradlew.bat testDebugUnitTest assembleDebug"`
+
+---
+
 ### [2026-12-19] - Fix Official TikTok Scope, Instagram EAA Routing & Error Visibility
 
 **Summary:** Fixed TikTok `/v2/user/info/` requesting unauthorized `username` field, exposed `Instagram Hesap ID` in `SettingsScreen`, updated `InstagramGraphApiClient` fallback routing for `EAA...` tokens, and stopped `SocialRepositoryImpl` from masking official API failures behind web scraper errors.
