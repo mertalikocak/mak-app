@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
-  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.7-debug.apk",
-  "notes": "Instagram Reels/medya izlenme (views/plays/reach) iyileştirmesi ve son 25 medya desteği."
+  "versionCode": 9,
+  "versionName": "1.8",
+  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.8-debug.apk",
+  "notes": "Instagram Graph istek azaltma (limit=10, erken durdurma ve hata kodu detayı), Sosyal Medya'da Platformlar + Son Video İstatistikleri üst yerleşimi ve ayarlanabilir günlük cüzdan harcama hatırlatma bildirimi."
 }

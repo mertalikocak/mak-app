@@ -16,12 +16,14 @@ import com.makapp.android.data.remote.TikTokDisplayApiClient
 import com.makapp.android.data.remote.TikTokTokenResult
 import com.makapp.android.data.remote.UpdateCheckResult
 import com.makapp.android.data.remote.UpdateDownloadResult
+import com.makapp.android.data.worker.WalletReminderNotifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.Locale
 
 enum class SyncFeedbackTone {
     SUCCESS,
@@ -52,6 +54,10 @@ data class SettingsUiState(
     val syncIntervalHours: Int = 2,
     val firebaseProjectId: String = "",
     val firebaseApiKey: String = "",
+    val walletReminderEnabled: Boolean = false,
+    val walletReminderHour: Int = 21,
+    val walletReminderMinute: Int = 0,
+    val walletReminderStatusMessage: String? = null,
     val isSaving: Boolean = false,
     val syncFeedback: SyncFeedback? = null,
     val isCheckingUpdate: Boolean = false,
@@ -67,6 +73,7 @@ class SettingsViewModel(
     private val settingsRepository: SettingsRepository,
     private val socialRepository: SocialRepository,
     private val onScheduleSync: (Int) -> Unit,
+    private val onUpdateWalletReminder: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     private val walletRepository: WalletRepository? = null,
     private val appUpdateManager: AppUpdateManager = AppUpdateManager(),
     private val tikTokDisplayApiClient: TikTokDisplayApiClient = TikTokDisplayApiClient(),
@@ -93,6 +100,9 @@ class SettingsViewModel(
                         syncIntervalHours = saved.syncIntervalHours,
                         firebaseProjectId = saved.firebaseProjectId,
                         firebaseApiKey = saved.firebaseApiKey,
+                        walletReminderEnabled = saved.walletReminderEnabled,
+                        walletReminderHour = saved.walletReminderHour,
+                        walletReminderMinute = saved.walletReminderMinute,
                     )
                 }
             }
@@ -255,6 +265,88 @@ class SettingsViewModel(
         _uiState.update { it.copy(firebaseApiKey = value, syncFeedback = null) }
     }
 
+    fun onWalletReminderEnabledChange(enabled: Boolean) {
+        val current = _uiState.value
+        val safeHour = current.walletReminderHour.coerceIn(0, 23)
+        val safeMinute = current.walletReminderMinute.coerceIn(0, 59)
+        val formattedTime = String.format(Locale.US, "%02d:%02d", safeHour, safeMinute)
+        val message = if (enabled) {
+            "Her gün $formattedTime için hatırlatıcı açıldı."
+        } else {
+            "Harcama hatırlatıcısı kapatıldı."
+        }
+        _uiState.update {
+            it.copy(
+                walletReminderEnabled = enabled,
+                walletReminderStatusMessage = message,
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                val existing = settingsRepository.getSettings()
+                settingsRepository.updateSettings(
+                    existing.copy(
+                        walletReminderEnabled = enabled,
+                        walletReminderHour = safeHour,
+                        walletReminderMinute = safeMinute,
+                    )
+                )
+            }
+            onUpdateWalletReminder(enabled, safeHour, safeMinute)
+        }
+    }
+
+    fun onWalletReminderTimeChange(hour: Int, minute: Int) {
+        val safeHour = hour.coerceIn(0, 23)
+        val safeMinute = minute.coerceIn(0, 59)
+        val enabled = _uiState.value.walletReminderEnabled
+        val formattedTime = String.format(Locale.US, "%02d:%02d", safeHour, safeMinute)
+        _uiState.update {
+            it.copy(
+                walletReminderHour = safeHour,
+                walletReminderMinute = safeMinute,
+                walletReminderStatusMessage = "Bildirim saati $formattedTime olarak güncellendi.",
+            )
+        }
+        viewModelScope.launch {
+            runCatching {
+                val existing = settingsRepository.getSettings()
+                settingsRepository.updateSettings(
+                    existing.copy(
+                        walletReminderEnabled = enabled,
+                        walletReminderHour = safeHour,
+                        walletReminderMinute = safeMinute,
+                    )
+                )
+            }
+            if (enabled) {
+                onUpdateWalletReminder(true, safeHour, safeMinute)
+            }
+        }
+    }
+
+    fun onWalletReminderPermissionDenied() {
+        _uiState.update {
+            it.copy(
+                walletReminderEnabled = false,
+                walletReminderStatusMessage = "Bildirim izni verilmedi. Ayarlardan izin verebilirsin.",
+            )
+        }
+    }
+
+    fun sendTestWalletReminder(context: Context) {
+        val sent = WalletReminderNotifier.showReminderNotification(context.applicationContext)
+        _uiState.update {
+            it.copy(
+                walletReminderStatusMessage = if (sent) {
+                    "Test bildirimi gönderildi."
+                } else {
+                    "Bildirim izni gerekli."
+                },
+            )
+        }
+    }
+
     fun saveAndSync() {
         val current = _uiState.value
         if (current.isSaving) return
@@ -276,9 +368,17 @@ class SettingsViewModel(
                     syncIntervalHours = current.syncIntervalHours,
                     firebaseProjectId = current.firebaseProjectId.trim(),
                     firebaseApiKey = current.firebaseApiKey.trim(),
+                    walletReminderEnabled = current.walletReminderEnabled,
+                    walletReminderHour = current.walletReminderHour.coerceIn(0, 23),
+                    walletReminderMinute = current.walletReminderMinute.coerceIn(0, 59),
                 )
                 settingsRepository.updateSettings(updated)
                 onScheduleSync(updated.syncIntervalHours)
+                onUpdateWalletReminder(
+                    updated.walletReminderEnabled,
+                    updated.walletReminderHour,
+                    updated.walletReminderMinute,
+                )
 
                 val socialResult = socialRepository.refreshAll(force = true)
                 val walletResult = if (
@@ -538,6 +638,7 @@ class SettingsViewModel(
             settingsRepository: SettingsRepository,
             socialRepository: SocialRepository,
             onScheduleSync: (Int) -> Unit,
+            onUpdateWalletReminder: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
             walletRepository: WalletRepository? = null,
             appUpdateManager: AppUpdateManager = AppUpdateManager(),
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
@@ -547,6 +648,7 @@ class SettingsViewModel(
                     settingsRepository = settingsRepository,
                     socialRepository = socialRepository,
                     onScheduleSync = onScheduleSync,
+                    onUpdateWalletReminder = onUpdateWalletReminder,
                     walletRepository = walletRepository,
                     appUpdateManager = appUpdateManager,
                 ) as T

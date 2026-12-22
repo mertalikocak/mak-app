@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,6 +75,7 @@ fun MakAppApp(
     personalBudgetRepository: PersonalBudgetRepository,
     settingsRepository: SettingsRepository,
     onScheduleSync: (Int) -> Unit,
+    onUpdateWalletReminder: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     initialStartTab: String? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -82,6 +84,12 @@ fun MakAppApp(
             mutableStateOf(
                 if (initialStartTab == "wallet") MakAppTab.WALLET else MakAppTab.SOCIAL,
             )
+        }
+
+        LaunchedEffect(initialStartTab) {
+            if (initialStartTab == "wallet") {
+                selectedTab = MakAppTab.WALLET
+            }
         }
 
         val socialViewModel: SocialViewModel = viewModel(
@@ -98,6 +106,7 @@ fun MakAppApp(
                 settingsRepository = settingsRepository,
                 socialRepository = socialRepository,
                 onScheduleSync = onScheduleSync,
+                onUpdateWalletReminder = onUpdateWalletReminder,
                 walletRepository = walletRepository,
             ),
         )

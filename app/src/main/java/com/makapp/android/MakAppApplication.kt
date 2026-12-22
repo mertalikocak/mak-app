@@ -7,6 +7,7 @@ import com.makapp.android.core.data.WalletRepository
 import com.makapp.android.core.model.AppSettings
 import com.makapp.android.data.worker.SocialSyncScheduler
 import com.makapp.android.data.worker.SocialSyncWorkerProvider
+import com.makapp.android.data.worker.WalletReminderScheduler
 import com.makapp.android.data.worker.WidgetSyncHook
 import com.makapp.android.widget.WidgetRepositoryProvider
 import kotlinx.coroutines.CoroutineScope
@@ -37,10 +38,17 @@ class MakAppApplication : Application(), WidgetRepositoryProvider, SocialSyncWor
         super.onCreate()
         container = AppContainer(this)
         applicationScope.launch {
-            val intervalHours = runCatching {
-                container.settingsRepository.getSettings().syncIntervalHours
-            }.getOrDefault(AppSettings().syncIntervalHours)
-            SocialSyncScheduler.schedule(this@MakAppApplication, intervalHours)
+            val settings = runCatching {
+                container.settingsRepository.getSettings()
+            }.getOrDefault(AppSettings())
+            SocialSyncScheduler.schedule(this@MakAppApplication, settings.syncIntervalHours)
+            if (settings.walletReminderEnabled) {
+                WalletReminderScheduler.schedule(
+                    context = this@MakAppApplication,
+                    hour = settings.walletReminderHour,
+                    minute = settings.walletReminderMinute,
+                )
+            }
         }
     }
 }

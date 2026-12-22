@@ -1,9 +1,11 @@
 package com.makapp.android.data
 
 import com.makapp.android.core.model.PlatformType
+import com.makapp.android.core.model.RecentVideo
 import com.makapp.android.data.remote.InstagramGraphApiClient
 import com.makapp.android.data.remote.TikTokDisplayApiClient
 import com.makapp.android.data.remote.TikTokTokenResult
+import com.makapp.android.ui.social.latestVideoPerPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -69,6 +71,35 @@ class OfficialSocialApiTest {
     fun `InstagramGraphApiClient returns null profile when error payload is returned`() {
         val errorJson = """{"error":{"message":"Invalid OAuth access token.","type":"OAuthException","code":190}}"""
         assertNull(igClient.parseProfileJson(errorJson))
+    }
+
+    @Test
+    fun `InstagramGraphApiClient extractGraphError includes code and error_subcode when present`() {
+        val withSubcode = """
+            {"error":{"message":"API access blocked.","type":"OAuthException","code":200,"error_subcode":5258005}}
+        """.trimIndent()
+        assertEquals("API access blocked. (code 200/5258005)", igClient.extractGraphError(withSubcode))
+
+        val withoutSubcode = """
+            {"error":{"message":"Invalid OAuth access token.","type":"OAuthException","code":190}}
+        """.trimIndent()
+        assertEquals("Invalid OAuth access token. (code 190)", igClient.extractGraphError(withoutSubcode))
+    }
+
+    @Test
+    fun `latestVideoPerPlatform returns only the newest video per platform`() {
+        val videos = listOf(
+            RecentVideo("yt_old", PlatformType.YOUTUBE, "Eski YT", 100L, 10L, 1L, 1_000L, null),
+            RecentVideo("yt_new", PlatformType.YOUTUBE, "Yeni YT", 250L, 25L, 2L, 3_000L, null),
+            RecentVideo("ig_new", PlatformType.INSTAGRAM, "Yeni IG", 500L, 40L, 3L, 4_000L, null),
+            RecentVideo("ig_old", PlatformType.INSTAGRAM, "Eski IG", 900L, 80L, 5L, 2_000L, null),
+            RecentVideo("tt_only", PlatformType.TIKTOK, "Tek TT", 1_200L, 90L, 7L, 5_000L, null),
+        )
+        val latest = latestVideoPerPlatform(videos)
+        assertEquals(3, latest.size)
+        assertEquals("yt_new", latest[PlatformType.YOUTUBE]?.id)
+        assertEquals("ig_new", latest[PlatformType.INSTAGRAM]?.id)
+        assertEquals("tt_only", latest[PlatformType.TIKTOK]?.id)
     }
 
     @Test

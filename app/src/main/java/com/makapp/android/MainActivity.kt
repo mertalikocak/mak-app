@@ -1,15 +1,20 @@
 package com.makapp.android
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.glance.appwidget.updateAll
 import com.makapp.android.data.worker.SocialSyncScheduler
+import com.makapp.android.data.worker.WalletReminderScheduler
 import com.makapp.android.ui.MakAppApp
 import com.makapp.android.ui.theme.MakAppTheme
 import com.makapp.android.widget.WalletWidget
@@ -20,12 +25,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var startTabState by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(STATUS_BAR_SCRIM),
             navigationBarStyle = SystemBarStyle.dark(NAV_BAR_SCRIM),
         )
+        startTabState = intent?.getStringExtra(WalletWidget.EXTRA_START_TAB)
 
         val appContainer = (application as MakAppApplication).container
 
@@ -66,8 +74,6 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val initialStartTab = intent?.getStringExtra(WalletWidget.EXTRA_START_TAB)
-
         setContent {
             MakAppTheme {
                 MakAppApp(
@@ -75,16 +81,29 @@ class MainActivity : ComponentActivity() {
                     walletRepository = appContainer.walletRepository,
                     personalBudgetRepository = appContainer.personalBudgetRepository,
                     settingsRepository = appContainer.settingsRepository,
-                    initialStartTab = initialStartTab,
+                    initialStartTab = startTabState,
                     onScheduleSync = { hours ->
                         SocialSyncScheduler.schedule(applicationContext, hours)
                         lifecycleScope.launch {
                             runCatching { appContainer.widgetSyncHook.onSynced(applicationContext) }
                         }
                     },
+                    onUpdateWalletReminder = { enabled, hour, minute ->
+                        if (enabled) {
+                            WalletReminderScheduler.schedule(applicationContext, hour, minute)
+                        } else {
+                            WalletReminderScheduler.cancel(applicationContext)
+                        }
+                    },
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        startTabState = intent.getStringExtra(WalletWidget.EXTRA_START_TAB)
     }
 
     private companion object {

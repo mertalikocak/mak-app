@@ -1,7 +1,15 @@
 package com.makapp.android.ui.settings
 
+import android.Manifest
+import android.app.TimePickerDialog
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,6 +34,8 @@ import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,6 +72,19 @@ import com.makapp.android.ui.theme.TextSecondary
 
 private val SyncIntervalOptions = listOf(1, 2, 6, 12)
 
+private enum class PendingReminderAction {
+    ENABLE_REMINDER,
+    SEND_TEST,
+}
+
+private fun hasNotificationPermission(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+    return ContextCompat.checkSelfPermission(
+        context,
+        Manifest.permission.POST_NOTIFICATIONS,
+    ) == PackageManager.PERMISSION_GRANTED
+}
+
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
@@ -69,6 +92,23 @@ fun SettingsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var pendingReminderAction by remember { mutableStateOf<PendingReminderAction?>(null) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingReminderAction
+        pendingReminderAction = null
+        if (granted) {
+            when (action) {
+                PendingReminderAction.ENABLE_REMINDER -> viewModel.onWalletReminderEnabledChange(true)
+                PendingReminderAction.SEND_TEST -> viewModel.sendTestWalletReminder(context)
+                null -> Unit
+            }
+        } else {
+            viewModel.onWalletReminderPermissionDenied()
+        }
+    }
 
     LazyColumn(
         modifier = modifier
@@ -315,6 +355,124 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = TextMuted,
                 )
+            }
+        }
+
+        item(key = "wallet_reminder_group") {
+            SettingsGroupCard(title = "Harcama Hatırlatıcısı") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Günlük harcama bildirimi",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            text = "Bugün harcama yaptın mı? Hemen giriş yap.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.walletReminderEnabled,
+                        onCheckedChange = { checked ->
+                            if (!checked) {
+                                viewModel.onWalletReminderEnabledChange(false)
+                            } else if (hasNotificationPermission(context)) {
+                                viewModel.onWalletReminderEnabledChange(true)
+                            } else {
+                                pendingReminderAction = PendingReminderAction.ENABLE_REMINDER
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = BgPage,
+                            checkedTrackColor = AccentAmber,
+                            uncheckedThumbColor = TextSecondary,
+                            uncheckedTrackColor = SurfaceRaised,
+                            uncheckedBorderColor = HairlineBorder,
+                        ),
+                    )
+                }
+
+                val formattedReminderTime = String.format(
+                    java.util.Locale.US,
+                    "%02d:%02d",
+                    uiState.walletReminderHour,
+                    uiState.walletReminderMinute,
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceRaised)
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) {
+                            TimePickerDialog(
+                                context,
+                                { _, hour, minute ->
+                                    viewModel.onWalletReminderTimeChange(hour, minute)
+                                },
+                                uiState.walletReminderHour,
+                                uiState.walletReminderMinute,
+                                true,
+                            ).show()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Bildirim saati",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextSecondary,
+                    )
+                    Text(
+                        text = formattedReminderTime,
+                        style = MakAppTextStyles.tabularCell.copy(color = AccentAmber),
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(SurfaceRaised)
+                        .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp))
+                        .clickable(role = Role.Button) {
+                            if (hasNotificationPermission(context)) {
+                                viewModel.sendTestWalletReminder(context)
+                            } else {
+                                pendingReminderAction = PendingReminderAction.SEND_TEST
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Test bildirimi gönder",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                }
+
+                uiState.walletReminderStatusMessage?.let { statusMsg ->
+                    Text(
+                        text = statusMsg,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary,
+                    )
+                }
             }
         }
 

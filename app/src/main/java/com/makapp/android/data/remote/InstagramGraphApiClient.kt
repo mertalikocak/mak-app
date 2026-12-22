@@ -97,7 +97,7 @@ class InstagramGraphApiClient(
                 "fields",
                 "id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp",
             )
-            .addQueryParameter("limit", "25")
+            .addQueryParameter("limit", "10")
             .addQueryParameter("access_token", cleanToken)
             .build()
 
@@ -105,11 +105,22 @@ class InstagramGraphApiClient(
             is GraphHttpResult.Success -> parseMediaListJson(http.body)
             is GraphHttpResult.Error -> emptyList()
         }
+            .sortedByDescending { it.video.publishedAtEpochMs }
+            .take(10)
 
+        var stopInsights = false
         val enrichedVideos = rawMedia.map { item ->
-            val views = fetchMediaViews(baseUrl, item.video.id, cleanToken, item.isVideo)
+            val views = if (stopInsights) {
+                0L
+            } else {
+                val (fetchedViews, shouldStop) = fetchMediaViews(baseUrl, item.video.id, cleanToken)
+                if (shouldStop) {
+                    stopInsights = true
+                }
+                fetchedViews
+            }
             item.video.copy(views = views)
-        }.sortedByDescending { it.publishedAtEpochMs }
+        }
 
         RemoteFetchResult.Success(
             RemoteChannelData(
@@ -149,13 +160,8 @@ class InstagramGraphApiClient(
         baseUrl: HttpUrl,
         mediaId: String,
         accessToken: String,
-        isVideo: Boolean,
-    ): Long {
-        val metrics = if (isVideo) {
-            listOf("views", "plays", "ig_reels_aggregated_all_plays_count", "reach")
-        } else {
-            listOf("views", "reach")
-        }
+    ): Pair<Long, Boolean> {
+        val metrics = listOf("views", "reach")
         for (metric in metrics) {
             val url = baseUrl.newBuilder()
                 .addPathSegment(mediaId)
@@ -163,13 +169,24 @@ class InstagramGraphApiClient(
                 .addQueryParameter("metric", metric)
                 .addQueryParameter("access_token", accessToken)
                 .build()
-            val result = executeGet(url)
-            if (result is GraphHttpResult.Success) {
-                val parsed = parseInsightViewsJson(result.body)
-                if (parsed != null) return parsed
+            when (val result = executeGet(url)) {
+                is GraphHttpResult.Success -> {
+                    val parsed = parseInsightViewsJson(result.body)
+                    if (parsed != null) return parsed to false
+                }
+                is GraphHttpResult.Error -> {
+                    val shouldStop = result.httpCode == 401 ||
+                        result.httpCode == 403 ||
+                        result.httpCode == 429 ||
+                        result.message.contains("blocked", ignoreCase = true) ||
+                        result.message.contains("limit", ignoreCase = true)
+                    if (shouldStop) {
+                        return 0L to true
+                    }
+                }
             }
         }
-        return 0L
+        return 0L to false
     }
 
     internal fun parseLinkedIgAccountId(body: String): String? {
@@ -253,10 +270,17 @@ class InstagramGraphApiClient(
         return firstVal.graphLongOrNull("value")
     }
 
-    private fun extractGraphError(body: String): String? {
+    internal fun extractGraphError(body: String): String? {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         val error = root["error"] as? JsonObject ?: return null
-        return error.graphStr("message").ifBlank { null }
+        val message = error.graphStr("message").ifBlank { return null }
+        val code = error.graphLongOrNull("code")
+        val subcode = error.graphLongOrNull("error_subcode")
+        return when {
+            code != null && subcode != null -> "$message (code $code/$subcode)"
+            code != null -> "$message (code $code)"
+            else -> message
+        }
     }
 
     private fun parseTimestampMs(raw: String): Long {
@@ -284,7 +308,7 @@ class InstagramGraphApiClient(
                         apiMsg != null -> "Instagram API hatası: $apiMsg"
                         else -> "Instagram API hatası (HTTP ${response.code})."
                     }
-                    return GraphHttpResult.Error(msg)
+                    return GraphHttpResult.Error(msg, response.code)
                 }
                 if (bodyText.isBlank()) {
                     GraphHttpResult.Error("Instagram API boş yanıt döndürdü.")
@@ -301,7 +325,7 @@ class InstagramGraphApiClient(
 
     private sealed interface GraphHttpResult {
         data class Success(val body: String) : GraphHttpResult
-        data class Error(val message: String) : GraphHttpResult
+        data class Error(val message: String, val httpCode: Int? = null) : GraphHttpResult
     }
 
     companion object {

@@ -18,6 +18,7 @@ private val TryDecimalFormatter = DecimalFormat("#,##0.00", TurkishDecimalSymbol
 private val CompactDecimalSymbols = DecimalFormatSymbols(Locale.US)
 private val OneDecimalFormatter = DecimalFormat("0.#", CompactDecimalSymbols)
 private val TimeFormatter = DateTimeFormatter.ofPattern("HH:mm", TurkishLocale)
+private val DayMonthFormatter = DateTimeFormatter.ofPattern("d MMM", TurkishLocale)
 private val AxisDateFormatter = DateTimeFormatter.ofPattern("dd.MM", TurkishLocale)
 private val FullDateFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", TurkishLocale)
 
@@ -54,6 +55,11 @@ fun formatDeltaCompact(delta: Long): String = when {
 fun formatHourMinute(epochMs: Long): String {
     val zoned = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
     return TimeFormatter.format(zoned)
+}
+
+fun formatDayMonth(epochMs: Long): String {
+    val zoned = Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault())
+    return DayMonthFormatter.format(zoned)
 }
 
 fun formatAxisDate(dateIso: String): String = runCatching {

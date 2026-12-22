@@ -3,6 +3,7 @@ package com.makapp.android.data.local
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -60,6 +61,9 @@ class SettingsRepositoryImpl(
             prefs[KEY_TIKTOK_ACCESS_TOKEN] = settings.tiktokAccessToken.trim()
             prefs[KEY_TIKTOK_REFRESH_TOKEN] = settings.tiktokRefreshToken.trim()
             prefs[KEY_TIKTOK_TOKEN_EXPIRES_AT_MS] = settings.tiktokTokenExpiresAtEpochMs
+            prefs[KEY_WALLET_REMINDER_ENABLED] = settings.walletReminderEnabled
+            prefs[KEY_WALLET_REMINDER_HOUR] = settings.walletReminderHour.coerceIn(0, 23)
+            prefs[KEY_WALLET_REMINDER_MINUTE] = settings.walletReminderMinute.coerceIn(0, 59)
         }
     }
 
@@ -79,6 +83,9 @@ class SettingsRepositoryImpl(
         tiktokAccessToken = this[KEY_TIKTOK_ACCESS_TOKEN].orEmpty(),
         tiktokRefreshToken = this[KEY_TIKTOK_REFRESH_TOKEN].orEmpty(),
         tiktokTokenExpiresAtEpochMs = this[KEY_TIKTOK_TOKEN_EXPIRES_AT_MS] ?: 0L,
+        walletReminderEnabled = this[KEY_WALLET_REMINDER_ENABLED] ?: false,
+        walletReminderHour = (this[KEY_WALLET_REMINDER_HOUR] ?: 21).coerceIn(0, 23),
+        walletReminderMinute = (this[KEY_WALLET_REMINDER_MINUTE] ?: 0).coerceIn(0, 59),
     )
 
     private companion object {
@@ -97,5 +104,8 @@ class SettingsRepositoryImpl(
         val KEY_TIKTOK_ACCESS_TOKEN = stringPreferencesKey("tiktok_access_token")
         val KEY_TIKTOK_REFRESH_TOKEN = stringPreferencesKey("tiktok_refresh_token")
         val KEY_TIKTOK_TOKEN_EXPIRES_AT_MS = longPreferencesKey("tiktok_token_expires_at_ms")
+        val KEY_WALLET_REMINDER_ENABLED = booleanPreferencesKey("wallet_reminder_enabled")
+        val KEY_WALLET_REMINDER_HOUR = intPreferencesKey("wallet_reminder_hour")
+        val KEY_WALLET_REMINDER_MINUTE = intPreferencesKey("wallet_reminder_minute")
     }
 }

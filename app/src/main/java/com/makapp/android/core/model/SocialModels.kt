@@ -71,6 +71,9 @@ data class AppSettings(
     val tiktokAccessToken: String = "",
     val tiktokRefreshToken: String = "",
     val tiktokTokenExpiresAtEpochMs: Long = 0L,
+    val walletReminderEnabled: Boolean = false,
+    val walletReminderHour: Int = 21,
+    val walletReminderMinute: Int = 0,
 )
 
 sealed interface SyncResult {

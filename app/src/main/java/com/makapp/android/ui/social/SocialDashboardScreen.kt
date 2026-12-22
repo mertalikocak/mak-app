@@ -39,6 +39,7 @@ import com.makapp.android.core.model.ChannelStats
 import com.makapp.android.core.model.PlatformType
 import com.makapp.android.core.model.RecentVideo
 import com.makapp.android.ui.common.formatCompactCount
+import com.makapp.android.ui.common.formatDayMonth
 import com.makapp.android.ui.common.formatDeltaCompact
 import com.makapp.android.ui.common.formatGroupedInteger
 import com.makapp.android.ui.common.formatHourMinute
@@ -84,6 +85,14 @@ fun SocialDashboardScreen(
             }
         }
 
+        item(key = "platform_breakdown") {
+            PlatformBreakdownCard(channels = dashboard.channels)
+        }
+
+        item(key = "latest_videos_by_platform") {
+            LatestVideosByPlatformSection(videos = dashboard.recentVideos)
+        }
+
         item(key = "stat_summary") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PrimaryStatCard(
@@ -113,10 +122,6 @@ fun SocialDashboardScreen(
 
         item(key = "trend_chart") {
             SocialTrendChart(snapshots = dashboard.snapshots)
-        }
-
-        item(key = "platform_breakdown") {
-            PlatformBreakdownCard(channels = dashboard.channels)
         }
 
         item(key = "recent_videos") {
@@ -199,6 +204,133 @@ private fun DashboardHeader(
             text = statusLine,
             style = MakAppTextStyles.tabularMuted,
         )
+    }
+}
+
+internal fun latestVideoPerPlatform(videos: List<RecentVideo>): Map<PlatformType, RecentVideo> =
+    PlatformType.entries.mapNotNull { platform ->
+        videos
+            .asSequence()
+            .filter { it.platform == platform }
+            .maxByOrNull { it.publishedAtEpochMs }
+            ?.let { platform to it }
+    }.toMap()
+
+@Composable
+private fun LatestVideosByPlatformSection(videos: List<RecentVideo>) {
+    val latestByPlatform = latestVideoPerPlatform(videos)
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = "Son Video İstatistikleri",
+            style = MaterialTheme.typography.titleMedium,
+            color = TextPrimary,
+        )
+        PlatformType.entries.forEach { platform ->
+            LatestPlatformVideoCard(
+                platform = platform,
+                video = latestByPlatform[platform],
+            )
+        }
+    }
+}
+
+@Composable
+private fun LatestPlatformVideoCard(
+    platform: PlatformType,
+    video: RecentVideo?,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(SurfaceCard)
+            .border(1.dp, HairlineBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(platform.accentColor()),
+                )
+                Text(
+                    text = platform.displayName,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary,
+                )
+            }
+            if (video != null) {
+                Text(
+                    text = formatDayMonth(video.publishedAtEpochMs),
+                    style = MakAppTextStyles.tabularMuted,
+                )
+            }
+        }
+
+        if (video != null) {
+            Text(
+                text = video.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = formatCompactCount(video.views),
+                        style = MakAppTextStyles.tabularCell,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "izlenme",
+                        style = MakAppTextStyles.tabularMuted,
+                        maxLines = 1,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = formatCompactCount(video.likes),
+                        style = MakAppTextStyles.tabularCell,
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "beğeni",
+                        style = MakAppTextStyles.tabularMuted,
+                        maxLines = 1,
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = "Henüz video verisi yok",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted,
+            )
+        }
     }
 }
 
