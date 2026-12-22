@@ -18,7 +18,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.time.Instant
 import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 internal data class InstagramGraphProfile(
@@ -283,10 +285,13 @@ class InstagramGraphApiClient(
         }
     }
 
-    private fun parseTimestampMs(raw: String): Long {
-        if (raw.isBlank()) return nowProvider()
-        return runCatching { OffsetDateTime.parse(raw).toInstant().toEpochMilli() }
-            .getOrElse { nowProvider() }
+    internal fun parseTimestampMs(raw: String): Long {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return 0L
+        return runCatching { OffsetDateTime.parse(trimmed, GRAPH_TIMESTAMP_FORMATTER).toInstant().toEpochMilli() }
+            .recoverCatching { OffsetDateTime.parse(trimmed).toInstant().toEpochMilli() }
+            .recoverCatching { Instant.parse(trimmed).toEpochMilli() }
+            .getOrDefault(0L)
     }
 
     private fun executeGet(url: HttpUrl): GraphHttpResult {
@@ -329,6 +334,9 @@ class InstagramGraphApiClient(
     }
 
     companion object {
+        private val GRAPH_TIMESTAMP_FORMATTER: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXX")
+
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(25, TimeUnit.SECONDS)

@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.9",
-  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.9-debug.apk",
-  "notes": "Sosyal Medya widget yeniden tasarımı (özet şerit + 3 platform kartı), Cüzdan widget yalnızca Bireysel Harcama + + Hızlı Ekle penceresi, tarihli/açıklamalı son harcama geçmişi ve 4x2 widget düzeni."
+  "versionCode": 11,
+  "versionName": "1.9.1",
+  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.9.1-debug.apk",
+  "notes": "Instagram Graph API +0000 tarih ayrıştırma düzeltmesi (en güncel video artık doğru seçiliyor)."
 }

@@ -103,6 +103,41 @@ class OfficialSocialApiTest {
     }
 
     @Test
+    fun `InstagramGraphApiClient parses +0000 and ISO timestamps accurately for latest video sorting`() {
+        assertEquals(1_797_681_600_000L, igClient.parseTimestampMs("2026-12-19T12:00:00+0000"))
+        assertEquals(1_797_670_800_000L, igClient.parseTimestampMs("2026-12-19T12:00:00+0300"))
+        assertEquals(1_797_681_600_000L, igClient.parseTimestampMs("2026-12-19T12:00:00+00:00"))
+        assertEquals(1_797_681_600_000L, igClient.parseTimestampMs("2026-12-19T12:00:00Z"))
+        assertEquals(0L, igClient.parseTimestampMs("invalid-timestamp"))
+
+        val mediaJson = """
+            {
+              "data": [
+                {
+                  "id": "ig_newest",
+                  "caption": "En Yeni Video",
+                  "like_count": 500,
+                  "comments_count": 20,
+                  "media_type": "REELS",
+                  "timestamp": "2026-12-22T15:00:00+0000"
+                },
+                {
+                  "id": "ig_older",
+                  "caption": "Eski Video",
+                  "like_count": 900,
+                  "comments_count": 40,
+                  "media_type": "REELS",
+                  "timestamp": "2026-12-10T10:00:00+0000"
+                }
+              ]
+            }
+        """.trimIndent()
+        val parsed = igClient.parseMediaListJson(mediaJson).map { it.video }
+        val latest = latestVideoPerPlatform(parsed)
+        assertEquals("ig_newest", latest[PlatformType.INSTAGRAM]?.id)
+    }
+
+    @Test
     fun `TikTokDisplayApiClient extracts auth code from callback URL or raw code`() {
         val callbackUrl = "https://mertalikocak.github.io/mak-app/callback?code=abc%2A123%21&scopes=user.info.basic&state=makapp"
         assertEquals("abc*123!", ttClient.extractAuthCode(callbackUrl))
