@@ -1,6 +1,6 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
-  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.8-debug.apk",
-  "notes": "Instagram Graph istek azaltma (limit=10, erken durdurma ve hata kodu detayı), Sosyal Medya'da Platformlar + Son Video İstatistikleri üst yerleşimi ve ayarlanabilir günlük cüzdan harcama hatırlatma bildirimi."
+  "versionCode": 10,
+  "versionName": "1.9",
+  "apkUrl": "https://raw.githubusercontent.com/mertalikocak/mak-app/main/releases/MakApp-v1.9-debug.apk",
+  "notes": "Sosyal Medya widget yeniden tasarımı (özet şerit + 3 platform kartı), Cüzdan widget yalnızca Bireysel Harcama + + Hızlı Ekle penceresi, tarihli/açıklamalı son harcama geçmişi ve 4x2 widget düzeni."
 }

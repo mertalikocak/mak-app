@@ -4,14 +4,10 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.Image
-import androidx.glance.ImageProvider
 import androidx.glance.LocalSize
 import androidx.glance.action.Action
 import androidx.glance.action.ActionParameters
@@ -20,7 +16,6 @@ import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.appWidgetBackground
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
@@ -40,14 +35,12 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
-import com.makapp.android.R
 import com.makapp.android.core.model.PersonalBudgetState
-import com.makapp.android.core.model.WalletDashboardState
-import com.makapp.android.core.model.WalletSyncStatus
+import com.makapp.android.core.model.PersonalSpendEntry
 import com.makapp.android.ui.common.formatTry
-import java.time.Instant
-import java.time.ZoneId
+import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -56,89 +49,94 @@ class WalletWidget : GlanceAppWidget() {
     companion object {
         const val EXTRA_START_TAB = "start_tab"
         const val START_TAB_WALLET = "wallet"
+        const val EXTRA_OPEN_PERSONAL_SPEND = "open_personal_spend"
 
-        private val COMPACT_SIZE = DpSize(180.dp, 110.dp)
-        private val MEDIUM_SIZE = DpSize(250.dp, 110.dp)
-        private val EXPANDED_SIZE = DpSize(310.dp, 175.dp)
-
-        private val BgPage = Color(0xFF141415)
-        private val SurfaceCard = Color(0xFF19191B)
-        private val SurfaceRaised = Color(0xFF232325)
-        private val TextPrimary = Color(0xFFEDEDED)
-        private val TextSecondary = Color(0xFFA1A1A6)
-        private val TextMuted = Color(0xFF85858B)
+        private val BgPage = Color(0xFF121214)
+        private val SurfaceCard = Color(0xFF1A1A1D)
+        private val SurfaceRaised = Color(0xFF252529)
+        private val Hairline = Color(0xFF2B2B30)
+        private val TextPrimary = Color(0xFFF2F2F4)
+        private val TextSecondary = Color(0xFFA1A1AA)
+        private val TextMuted = Color(0xFF7E7E86)
         private val AccentAmber = Color(0xFFE5A93B)
         private val SemanticPositive = Color(0xFF4CC38A)
         private val SemanticNegative = Color(0xFFE5484D)
 
-        private val TimeFormatter: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+        private val SpendDateFormatter = DateTimeFormatter.ofPattern("d MMM", Locale("tr", "TR"))
     }
 
-    override val sizeMode: SizeMode = SizeMode.Responsive(
-        setOf(COMPACT_SIZE, MEDIUM_SIZE, EXPANDED_SIZE),
-    )
+    override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val provider = context.applicationContext as? WidgetRepositoryProvider
-        val walletSnapshot = provider?.walletRepository?.let { repo ->
-            runCatching { repo.getWidgetSnapshot() }.getOrNull()
-        }
         val budgetSnapshot = provider?.personalBudgetRepository?.let { repo ->
             runCatching { repo.getBudgetSnapshot() }.getOrNull()
         } ?: PersonalBudgetState()
 
         val openWalletAction = actionStartActivity(
             ComponentName(context.packageName, "com.makapp.android.MainActivity"),
-            actionParametersOf(ActionParameters.Key<String>(EXTRA_START_TAB) to START_TAB_WALLET),
+            actionParametersOf(
+                ActionParameters.Key<String>(EXTRA_START_TAB) to START_TAB_WALLET,
+            ),
+        )
+        val quickAddSpendAction = actionStartActivity(
+            ComponentName(context.packageName, "com.makapp.android.MainActivity"),
+            actionParametersOf(
+                ActionParameters.Key<String>(EXTRA_START_TAB) to START_TAB_WALLET,
+                ActionParameters.Key<Boolean>(EXTRA_OPEN_PERSONAL_SPEND) to true,
+            ),
         )
 
         provideContent {
             WalletWidgetContent(
-                state = walletSnapshot,
                 budget = budgetSnapshot,
                 isProviderAvailable = provider != null,
                 openWalletAction = openWalletAction,
+                quickAddSpendAction = quickAddSpendAction,
             )
         }
     }
 
     @Composable
     private fun WalletWidgetContent(
-        state: WalletDashboardState?,
         budget: PersonalBudgetState,
         isProviderAvailable: Boolean,
         openWalletAction: Action,
+        quickAddSpendAction: Action,
     ) {
         val size = LocalSize.current
-        val isExpanded = size.height >= 155.dp
+        val isTall = size.height >= 240.dp
+        val isMedium = size.height >= 140.dp
         val isCompact = size.width < 230.dp
 
-        Box(
+        Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
                 .background(ColorProvider(BgPage))
-                .cornerRadius(16.dp)
+                .cornerRadius(20.dp)
                 .clickable(openWalletAction)
-                .padding(12.dp),
+                .padding(horizontal = 12.dp, vertical = if (isTall) 11.dp else 7.dp),
         ) {
-            if (!isProviderAvailable || (state == null && !budget.isConfigured)) {
-                Column(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalAlignment = Alignment.Start,
+            WidgetHeader(
+                isCompact = isCompact,
+                quickAddSpendAction = quickAddSpendAction,
+            )
+
+            Spacer(modifier = GlanceModifier.height(if (isTall) 8.dp else 5.dp))
+
+            if (!isProviderAvailable) {
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .defaultWeight()
+                        .background(ColorProvider(SurfaceCard))
+                        .cornerRadius(12.dp)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     Text(
-                        text = "Cüzdan",
-                        style = TextStyle(
-                            color = ColorProvider(TextPrimary),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
-                    )
-                    Spacer(modifier = GlanceModifier.height(4.dp))
-                    Text(
-                        text = "Henüz veri yok",
+                        text = "Bağlantı bekleniyor",
                         style = TextStyle(
                             color = ColorProvider(TextMuted),
                             fontSize = 12.sp,
@@ -146,112 +144,168 @@ class WalletWidget : GlanceAppWidget() {
                     )
                 }
             } else {
-                val safeState = state ?: WalletDashboardState()
-                Column(
-                    modifier = GlanceModifier.fillMaxSize(),
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    WidgetHeader(state = safeState, isCompact = isCompact)
+                PersonalBudgetCard(
+                    budget = budget,
+                    isCompact = isCompact,
+                    isExpanded = isTall,
+                    modifier = GlanceModifier.fillMaxWidth(),
+                )
+
+                if (isTall) {
                     Spacer(modifier = GlanceModifier.height(6.dp))
+                    RecentSpendsCard(
+                        spends = budget.recentSpends,
+                        maxItems = 4,
+                        modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                    )
+                } else if (!isCompact) {
+                    Spacer(modifier = GlanceModifier.height(4.dp))
+                    CompactRecentSpendsCard(
+                        spends = budget.recentSpends,
+                        maxItems = 3,
+                        modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                    )
+                }
 
-                    if (budget.targetAmount > 0.0) {
-                        PersonalBudgetBlock(budget = budget, isCompact = isCompact)
-                    } else {
-                        FallbackNetBlock(state = safeState, isCompact = isCompact)
-                    }
-
-                    if (budget.daysUntilRenewal != null || budget.daysUntilSalary != null) {
-                        Spacer(modifier = GlanceModifier.height(5.dp))
-                        CountdownStrip(budget = budget, isCompact = isCompact)
-                    }
-
-                    if (!isCompact && state != null && (isExpanded || !budget.isConfigured)) {
-                        Spacer(modifier = GlanceModifier.height(6.dp))
-                        MonthlyMetricsCard(state = safeState)
-                    }
-
-                    if (isExpanded && state != null) {
-                        Spacer(modifier = GlanceModifier.height(5.dp))
-                        ExpandedDetailsRow(state = safeState)
-                    }
+                if (isMedium && (budget.daysUntilSalary != null || budget.daysUntilRenewal != null)) {
+                    Spacer(modifier = GlanceModifier.height(if (isTall) 6.dp else 4.dp))
+                    CountdownStrip(budget = budget, isCompact = isCompact)
                 }
             }
         }
     }
 
     @Composable
-    private fun PersonalBudgetBlock(
-        budget: PersonalBudgetState,
+    private fun WidgetHeader(
         isCompact: Boolean,
+        quickAddSpendAction: Action,
     ) {
-        val remaining = budget.remainingAmount
-        val isOverspent = remaining < 0.0
-        val remainingColor = if (isOverspent) SemanticNegative else SemanticPositive
-        val fillColor = when {
-            isOverspent -> SemanticNegative
-            budget.progressFraction >= 0.85f -> AccentAmber
-            else -> SemanticPositive
-        }
-        val mainAmountText = if (isOverspent) {
-            "-${formatTry(abs(remaining))}"
-        } else {
-            formatTry(remaining)
-        }
-        val subtitleText = if (isOverspent) {
-            "Hedef ${formatTry(abs(remaining))} aşıldı"
-        } else if (isCompact) {
-            "Kalan harcama"
-        } else {
-            "Kalan ${formatTry(remaining)} harcayabilirsiniz"
-        }
-
-        Column(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .background(ColorProvider(SurfaceCard))
-                .cornerRadius(10.dp)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+        Row(
+            modifier = GlanceModifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = GlanceModifier
+                    .size(6.dp)
+                    .background(ColorProvider(AccentAmber))
+                    .cornerRadius(3.dp),
+            ) {}
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            Text(
+                text = if (isCompact) "Bireysel" else "Bireysel Harcama",
+                style = TextStyle(
+                    color = ColorProvider(TextPrimary),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+            Spacer(modifier = GlanceModifier.width(6.dp))
+            Box(
+                modifier = GlanceModifier
+                    .background(ColorProvider(AccentAmber))
+                    .cornerRadius(8.dp)
+                    .clickable(quickAddSpendAction)
+                    .padding(horizontal = if (isCompact) 8.dp else 10.dp, vertical = 5.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = if (isCompact) "Kalan Hedef" else "Bireysel Kalan",
+                    text = if (isCompact) "+ Ekle" else "+ Hızlı Ekle",
                     style = TextStyle(
-                        color = ColorProvider(TextMuted),
-                        fontSize = 10.sp,
-                    ),
-                    maxLines = 1,
-                )
-                Spacer(modifier = GlanceModifier.defaultWeight())
-                Text(
-                    text = "${formatTry(budget.currentSpent)} / ${formatTry(budget.targetAmount)}",
-                    style = TextStyle(
-                        color = ColorProvider(TextSecondary),
-                        fontSize = 10.sp,
+                        color = ColorProvider(BgPage),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
                 )
             }
-            Spacer(modifier = GlanceModifier.height(2.dp))
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+        }
+    }
+
+    @Composable
+    private fun PersonalBudgetCard(
+        budget: PersonalBudgetState,
+        isCompact: Boolean,
+        isExpanded: Boolean,
+        modifier: GlanceModifier = GlanceModifier,
+    ) {
+        Column(
+            modifier = modifier
+                .background(ColorProvider(SurfaceCard))
+                .cornerRadius(12.dp)
+                .padding(horizontal = 11.dp, vertical = if (isExpanded) 10.dp else 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (budget.targetAmount <= 0.0) {
                 Text(
-                    text = mainAmountText,
+                    text = "HEDEF BELİRLENMEDİ",
                     style = TextStyle(
-                        color = ColorProvider(remainingColor),
-                        fontSize = if (isCompact) 17.sp else 16.sp,
+                        color = ColorProvider(TextMuted),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    maxLines = 1,
+                )
+                Spacer(modifier = GlanceModifier.height(3.dp))
+                Text(
+                    text = if (budget.currentSpent > 0.0) {
+                        "Harcanan: ${formatTry(budget.currentSpent)}"
+                    } else {
+                        "Henüz bireysel harcama yok"
+                    },
+                    style = TextStyle(
+                        color = ColorProvider(TextPrimary),
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                     ),
                     maxLines = 1,
                 )
                 if (!isCompact) {
-                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    Spacer(modifier = GlanceModifier.height(3.dp))
                     Text(
-                        text = subtitleText,
+                        text = "+ Hızlı Ekle ile bugüne harcama gir veya Cüzdan'dan hedef koy.",
+                        style = TextStyle(
+                            color = ColorProvider(TextMuted),
+                            fontSize = 10.sp,
+                        ),
+                        maxLines = 2,
+                    )
+                }
+            } else {
+                val remaining = budget.remainingAmount
+                val isOverspent = remaining < 0.0
+                val remainingColor = if (isOverspent) SemanticNegative else SemanticPositive
+                val fillColor = when {
+                    isOverspent -> SemanticNegative
+                    budget.progressFraction >= 0.85f -> AccentAmber
+                    else -> SemanticPositive
+                }
+                val mainAmountText = if (isOverspent) {
+                    "-${formatTry(abs(remaining))}"
+                } else {
+                    formatTry(remaining)
+                }
+                val usedPercent = ((budget.currentSpent / budget.targetAmount) * 100.0)
+                    .roundToInt()
+                    .coerceAtLeast(0)
+
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (isOverspent) "HEDEF AŞILDI" else "KALAN BÜTÇE",
+                        style = TextStyle(
+                            color = ColorProvider(TextMuted),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(
+                        text = "%$usedPercent kullanıldı",
                         style = TextStyle(
                             color = ColorProvider(TextSecondary),
                             fontSize = 10.sp,
@@ -259,11 +313,85 @@ class WalletWidget : GlanceAppWidget() {
                         maxLines = 1,
                     )
                 }
+
+                Spacer(modifier = GlanceModifier.height(2.dp))
+
+                Text(
+                    text = mainAmountText,
+                    style = TextStyle(
+                        color = ColorProvider(remainingColor),
+                        fontSize = if (isCompact || !isExpanded) 18.sp else 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+
+                Spacer(modifier = GlanceModifier.height(if (isExpanded) 6.dp else 4.dp))
+
+                GlanceProgressBar(
+                    fraction = budget.progressFraction,
+                    fillColor = fillColor,
+                )
+
+                Spacer(modifier = GlanceModifier.height(if (isExpanded) 7.dp else 5.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(ColorProvider(Hairline)),
+                ) {}
+                Spacer(modifier = GlanceModifier.height(if (isExpanded) 6.dp else 4.dp))
+
+                Row(
+                    modifier = GlanceModifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LabeledBudgetStat(
+                        label = "Harcanan",
+                        value = formatTry(budget.currentSpent),
+                        valueColor = TextPrimary,
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                    Spacer(modifier = GlanceModifier.width(8.dp))
+                    LabeledBudgetStat(
+                        label = "Hedef",
+                        value = formatTry(budget.targetAmount),
+                        valueColor = TextSecondary,
+                        modifier = GlanceModifier.defaultWeight(),
+                    )
+                }
             }
-            Spacer(modifier = GlanceModifier.height(5.dp))
-            GlanceProgressBar(
-                fraction = budget.progressFraction,
-                fillColor = fillColor,
+        }
+    }
+
+    @Composable
+    private fun LabeledBudgetStat(
+        label: String,
+        value: String,
+        valueColor: Color,
+        modifier: GlanceModifier = GlanceModifier,
+    ) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "$label:",
+                style = TextStyle(
+                    color = ColorProvider(TextMuted),
+                    fontSize = 10.sp,
+                ),
+                maxLines = 1,
+            )
+            Spacer(modifier = GlanceModifier.width(4.dp))
+            Text(
+                text = value,
+                style = TextStyle(
+                    color = ColorProvider(valueColor),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                maxLines = 1,
             )
         }
     }
@@ -274,34 +402,187 @@ class WalletWidget : GlanceAppWidget() {
         fillColor: Color,
     ) {
         val percent = (fraction.coerceIn(0f, 1f) * 100f).roundToInt()
+        val filledSlots = when {
+            percent <= 0 -> 0
+            percent >= 100 -> 10
+            else -> (percent / 10).coerceIn(1, 9)
+        }
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(5.dp)
                 .background(ColorProvider(SurfaceRaised))
-                .cornerRadius(2.dp),
+                .cornerRadius(3.dp),
         ) {
-            if (percent >= 100) {
+            if (filledSlots >= 10) {
                 Box(
                     modifier = GlanceModifier
                         .fillMaxSize()
                         .background(ColorProvider(fillColor))
-                        .cornerRadius(2.dp),
+                        .cornerRadius(3.dp),
                 ) {}
-            } else if (percent > 0) {
-                Box(
-                    modifier = GlanceModifier
-                        .defaultWeight()
-                        .height(4.dp)
-                        .background(ColorProvider(fillColor))
-                        .cornerRadius(2.dp),
-                ) {}
-                val remainingSlots = ((100 - percent).toFloat() / percent.toFloat()).roundToInt().coerceAtLeast(1)
-                repeat(remainingSlots.coerceAtMost(8)) {
+            } else if (filledSlots > 0) {
+                repeat(filledSlots) {
+                    Box(
+                        modifier = GlanceModifier
+                            .defaultWeight()
+                            .height(5.dp)
+                            .background(ColorProvider(fillColor)),
+                    ) {}
+                }
+                repeat(10 - filledSlots) {
                     Spacer(modifier = GlanceModifier.defaultWeight())
                 }
             }
         }
+    }
+
+    @Composable
+    private fun RecentSpendsCard(
+        spends: List<PersonalSpendEntry>,
+        maxItems: Int = 4,
+        modifier: GlanceModifier = GlanceModifier,
+    ) {
+        Column(
+            modifier = modifier
+                .background(ColorProvider(SurfaceCard))
+                .cornerRadius(12.dp)
+                .padding(horizontal = 11.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Text(
+                text = "SON HARCAMALAR",
+                style = TextStyle(
+                    color = ColorProvider(TextMuted),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+            Spacer(modifier = GlanceModifier.height(4.dp))
+            if (spends.isEmpty()) {
+                Text(
+                    text = "Henüz kayıtlı harcama yok",
+                    style = TextStyle(
+                        color = ColorProvider(TextMuted),
+                        fontSize = 10.sp,
+                    ),
+                    maxLines = 1,
+                )
+            } else {
+                val visible = spends.take(maxItems)
+                visible.forEachIndexed { index, entry ->
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatSpendDate(entry.dateIso),
+                            style = TextStyle(
+                                color = ColorProvider(TextMuted),
+                                fontSize = 10.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(
+                            text = entry.note.ifBlank { "Harcama" },
+                            style = TextStyle(
+                                color = ColorProvider(TextSecondary),
+                                fontSize = 10.sp,
+                            ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight(),
+                        )
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(
+                            text = formatTry(entry.amount),
+                            style = TextStyle(
+                                color = ColorProvider(TextPrimary),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                    if (index < visible.lastIndex) {
+                        Spacer(modifier = GlanceModifier.height(3.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CompactRecentSpendsCard(
+        spends: List<PersonalSpendEntry>,
+        maxItems: Int = 3,
+        modifier: GlanceModifier = GlanceModifier,
+    ) {
+        Column(
+            modifier = modifier
+                .background(ColorProvider(SurfaceCard))
+                .cornerRadius(10.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (spends.isEmpty()) {
+                Text(
+                    text = "Son harcama: Henüz kayıt yok",
+                    style = TextStyle(
+                        color = ColorProvider(TextMuted),
+                        fontSize = 10.sp,
+                    ),
+                    maxLines = 1,
+                )
+            } else {
+                val visible = spends.take(maxItems)
+                visible.forEachIndexed { index, entry ->
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatSpendDate(entry.dateIso),
+                            style = TextStyle(
+                                color = ColorProvider(TextMuted),
+                                fontSize = 10.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(
+                            text = entry.note.ifBlank { "Harcama" },
+                            style = TextStyle(
+                                color = ColorProvider(TextSecondary),
+                                fontSize = 10.sp,
+                            ),
+                            maxLines = 1,
+                            modifier = GlanceModifier.defaultWeight(),
+                        )
+                        Spacer(modifier = GlanceModifier.width(6.dp))
+                        Text(
+                            text = formatTry(entry.amount),
+                            style = TextStyle(
+                                color = ColorProvider(TextPrimary),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                    if (index < visible.lastIndex) {
+                        Spacer(modifier = GlanceModifier.height(3.dp))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun formatSpendDate(dateIso: String): String {
+        return runCatching {
+            SpendDateFormatter.format(LocalDate.parse(dateIso))
+        }.getOrDefault(dateIso)
     }
 
     @Composable
@@ -321,7 +602,7 @@ class WalletWidget : GlanceAppWidget() {
                 Spacer(modifier = GlanceModifier.width(6.dp))
             }
             budget.daysUntilRenewal?.let { days ->
-                val text = if (days == 0) "Yenilenme: Bugün" else if (isCompact) "Yenile: ${days}g" else "Yenilenme: $days gün"
+                val text = if (days == 0) "Yenileme: Bugün" else if (isCompact) "Yenile: ${days}g" else "Yenileme: $days gün"
                 CountdownChip(
                     text = text,
                     modifier = GlanceModifier.defaultWeight(),
@@ -339,240 +620,18 @@ class WalletWidget : GlanceAppWidget() {
             modifier = modifier
                 .background(ColorProvider(SurfaceRaised))
                 .cornerRadius(8.dp)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            contentAlignment = Alignment.CenterStart,
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = text,
                 style = TextStyle(
-                    color = ColorProvider(TextPrimary),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-            )
-        }
-    }
-
-    @Composable
-    private fun FallbackNetBlock(
-        state: WalletDashboardState,
-        isCompact: Boolean,
-    ) {
-        val netColor = if (state.mertNetBalance >= 0.0) SemanticPositive else SemanticNegative
-        Column(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .background(ColorProvider(SurfaceCard))
-                .cornerRadius(10.dp)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        ) {
-            Text(
-                text = "Net Bakiye",
-                style = TextStyle(
-                    color = ColorProvider(TextMuted),
-                    fontSize = 10.sp,
-                ),
-            )
-            Text(
-                text = formatTry(state.mertNetBalance),
-                style = TextStyle(
-                    color = ColorProvider(netColor),
-                    fontSize = if (isCompact) 18.sp else 16.sp,
-                    fontWeight = FontWeight.Bold,
-                ),
-                maxLines = 1,
-            )
-            if (isCompact) {
-                Spacer(modifier = GlanceModifier.height(2.dp))
-                Text(
-                    text = "Gider ${formatTry(state.mertExpense)}",
-                    style = TextStyle(
-                        color = ColorProvider(TextSecondary),
-                        fontSize = 11.sp,
-                    ),
-                    maxLines = 1,
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun MonthlyMetricsCard(state: WalletDashboardState) {
-        val netColor = if (state.mertNetBalance >= 0.0) SemanticPositive else SemanticNegative
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .background(ColorProvider(SurfaceCard))
-                .cornerRadius(10.dp)
-                .padding(horizontal = 10.dp, vertical = 7.dp),
-        ) {
-            MetricCell(
-                label = "Net Bakiye",
-                value = formatTry(state.mertNetBalance),
-                valueColor = netColor,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Spacer(modifier = GlanceModifier.width(8.dp))
-            MetricCell(
-                label = "Gider",
-                value = formatTry(state.mertExpense),
-                valueColor = TextPrimary,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Spacer(modifier = GlanceModifier.width(8.dp))
-            MetricCell(
-                label = "Taksit",
-                value = formatTry(state.monthlyInstallmentLoad),
-                valueColor = TextSecondary,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-        }
-    }
-
-    @Composable
-    private fun WidgetHeader(
-        state: WalletDashboardState,
-        isCompact: Boolean,
-    ) {
-        val statusDotColor = when {
-            state.isDemoMode || state.syncStatus == WalletSyncStatus.DEMO -> AccentAmber
-            state.syncStatus == WalletSyncStatus.ERROR -> SemanticNegative
-            else -> SemanticPositive
-        }
-        val titleText = if (isCompact || state.monthLabel.isBlank()) {
-            "Cüzdan"
-        } else {
-            "Cüzdan · ${state.monthLabel}"
-        }
-        val metaText = when {
-            state.isDemoMode -> "Demo"
-            state.lastSyncedAtEpochMs != null -> formatEpochTime(state.lastSyncedAtEpochMs)
-            else -> "Mert"
-        }
-
-        Row(
-            modifier = GlanceModifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier = GlanceModifier
-                    .size(6.dp)
-                    .background(ColorProvider(statusDotColor))
-                    .cornerRadius(3.dp),
-            ) {}
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            Text(
-                text = titleText,
-                style = TextStyle(
-                    color = ColorProvider(TextPrimary),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Text(
-                text = metaText,
-                style = TextStyle(
-                    color = ColorProvider(TextMuted),
-                    fontSize = 10.sp,
-                ),
-                maxLines = 1,
-            )
-            Spacer(modifier = GlanceModifier.width(6.dp))
-            Box(
-                modifier = GlanceModifier
-                    .size(22.dp)
-                    .background(ColorProvider(SurfaceRaised))
-                    .cornerRadius(6.dp)
-                    .clickable(actionRunCallback<RefreshWalletWidgetAction>()),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    provider = ImageProvider(R.drawable.ic_widget_refresh),
-                    contentDescription = "Cüzdanı yenile",
-                    colorFilter = ColorFilter.tint(ColorProvider(TextSecondary)),
-                    modifier = GlanceModifier.size(13.dp),
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun MetricCell(
-        label: String,
-        value: String,
-        valueColor: Color,
-        modifier: GlanceModifier = GlanceModifier,
-    ) {
-        Column(modifier = modifier) {
-            Text(
-                text = label,
-                style = TextStyle(
-                    color = ColorProvider(TextMuted),
-                    fontSize = 10.sp,
-                ),
-                maxLines = 1,
-            )
-            Text(
-                text = value,
-                style = TextStyle(
-                    color = ColorProvider(valueColor),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
-                maxLines = 1,
-            )
-        }
-    }
-
-    @Composable
-    private fun ExpandedDetailsRow(state: WalletDashboardState) {
-        val nextDueCard = state.cards
-            .filter { it.daysUntilDue != null }
-            .minByOrNull { it.daysUntilDue ?: Int.MAX_VALUE }
-            ?: state.cards.firstOrNull()
-
-        val leftLabel = nextDueCard?.let { card ->
-            val dueText = card.daysUntilDue?.let { "$it gün" } ?: card.scopeLabel
-            "${card.name} · $dueText"
-        } ?: "${state.cards.size} kart"
-
-        val rightLabel = "Kalan taksit: ${formatTry(state.totalRemainingInstallmentDebt)}"
-
-        Row(
-            modifier = GlanceModifier
-                .fillMaxWidth()
-                .background(ColorProvider(SurfaceCard))
-                .cornerRadius(10.dp)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = leftLabel,
-                style = TextStyle(
                     color = ColorProvider(TextSecondary),
                     fontSize = 10.sp,
-                ),
-                maxLines = 1,
-                modifier = GlanceModifier.defaultWeight(),
-            )
-            Spacer(modifier = GlanceModifier.width(8.dp))
-            Text(
-                text = rightLabel,
-                style = TextStyle(
-                    color = ColorProvider(TextMuted),
-                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
                 ),
                 maxLines = 1,
             )
         }
-    }
-
-    private fun formatEpochTime(epochMs: Long): String {
-        return runCatching {
-            TimeFormatter.format(Instant.ofEpochMilli(epochMs).atZone(ZoneId.systemDefault()))
-        }.getOrDefault("")
     }
 }

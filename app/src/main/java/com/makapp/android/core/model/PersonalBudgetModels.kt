@@ -1,7 +1,16 @@
 package com.makapp.android.core.model
 
+import kotlinx.serialization.Serializable
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+
+@Serializable
+data class PersonalSpendEntry(
+    val id: String,
+    val dateIso: String,
+    val amount: Double,
+    val note: String = "",
+)
 
 data class PersonalBudgetState(
     val targetAmount: Double = 0.0,
@@ -10,12 +19,14 @@ data class PersonalBudgetState(
     val salaryDayOfMonth: Int? = null,
     val daysUntilRenewal: Int? = null,
     val daysUntilSalary: Int? = null,
+    val recentSpends: List<PersonalSpendEntry> = emptyList(),
 ) {
     val isConfigured: Boolean
         get() = targetAmount > 0.0 ||
             currentSpent > 0.0 ||
             renewalDayOfMonth != null ||
-            salaryDayOfMonth != null
+            salaryDayOfMonth != null ||
+            recentSpends.isNotEmpty()
 
     val remainingAmount: Double
         get() = targetAmount - currentSpent

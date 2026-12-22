@@ -12,6 +12,6 @@ interface PersonalBudgetRepository {
         renewalDayOfMonth: Int?,
         salaryDayOfMonth: Int?,
     )
-    suspend fun addTodaySpend(amount: Double)
+    suspend fun addTodaySpend(amount: Double, note: String = "")
     suspend fun resetSpent()
 }

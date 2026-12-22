@@ -205,7 +205,7 @@ class WalletViewModel(
         }
     }
 
-    fun addTodaySpend(amount: Double) {
+    fun addTodaySpend(amount: Double, note: String = "") {
         if (!amount.isFinite() || amount <= 0.0) {
             _feedback.value = WalletFeedback(
                 message = "Sıfırdan büyük bir harcama tutarı girin.",
@@ -214,7 +214,7 @@ class WalletViewModel(
             return
         }
         viewModelScope.launch {
-            runCatching { personalBudgetRepository.addTodaySpend(amount) }
+            runCatching { personalBudgetRepository.addTodaySpend(amount, note) }
                 .onSuccess {
                     _feedback.value = WalletFeedback(
                         message = "Bugünkü harcama eklendi.",

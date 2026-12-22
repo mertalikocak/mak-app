@@ -49,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -80,10 +82,13 @@ import com.makapp.android.ui.theme.TextMuted
 import com.makapp.android.ui.theme.TextPrimary
 import com.makapp.android.ui.theme.TextSecondary
 import kotlin.math.abs
+import kotlin.math.roundToLong
 
 @Composable
 fun WalletScreen(
     viewModel: WalletViewModel,
+    openPersonalSpendTrigger: Int = 0,
+    onConsumeOpenPersonalSpend: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -95,7 +100,15 @@ fun WalletScreen(
 
     var showQuickEntrySheet by remember { mutableStateOf(false) }
     var showBudgetEditSheet by remember { mutableStateOf(false) }
+    var showQuickPersonalSpendSheet by remember { mutableStateOf(false) }
     var selectedInstallment by remember { mutableStateOf<WalletInstallmentItem?>(null) }
+
+    LaunchedEffect(openPersonalSpendTrigger) {
+        if (openPersonalSpendTrigger > 0) {
+            showQuickPersonalSpendSheet = true
+            onConsumeOpenPersonalSpend()
+        }
+    }
 
     LaunchedEffect(feedback) {
         val current = feedback ?: return@LaunchedEffect
@@ -139,7 +152,7 @@ fun WalletScreen(
                 PersonalBudgetCard(
                     budget = budgetState,
                     onEditClick = { showBudgetEditSheet = true },
-                    onAddTodaySpend = viewModel::addTodaySpend,
+                    onAddTodaySpend = { amount -> viewModel.addTodaySpend(amount) },
                 )
             }
 
@@ -246,6 +259,17 @@ fun WalletScreen(
             onResetSpent = {
                 viewModel.resetPersonalSpent()
                 showBudgetEditSheet = false
+            },
+        )
+    }
+
+    if (showQuickPersonalSpendSheet) {
+        QuickPersonalSpendBottomSheet(
+            budget = budgetState,
+            onDismiss = { showQuickPersonalSpendSheet = false },
+            onSubmit = { amount, note ->
+                viewModel.addTodaySpend(amount, note)
+                showQuickPersonalSpendSheet = false
             },
         )
     }
@@ -1689,6 +1713,179 @@ private fun PersonalBudgetEditBottomSheet(
                         color = TextSecondary,
                     )
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickPersonalSpendBottomSheet(
+    budget: PersonalBudgetState,
+    onDismiss: () -> Unit,
+    onSubmit: (Double, String) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val focusRequester = remember { FocusRequester() }
+    var amountText by remember { mutableStateOf("") }
+    var noteText by remember { mutableStateOf("") }
+    var isFocused by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        focusRequester.requestFocus()
+    }
+
+    val parsedAmount = amountText.trim().replace(',', '.').toDoubleOrNull()
+    val canSubmit = parsedAmount != null && parsedAmount.isFinite() && parsedAmount > 0.0
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = SurfaceCard,
+        contentColor = TextPrimary,
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = TextMuted.copy(alpha = 0.4f))
+        },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Bugün ne harcadın?",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = TextPrimary,
+                )
+                val subtitle = if (budget.targetAmount > 0.0) {
+                    "Kalan bireysel bütçe: ${formatTry(budget.remainingAmount)}"
+                } else {
+                    "Tutarı girip doğrudan bugünkü harcamana ekle."
+                }
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextMuted,
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SurfaceRaised)
+                    .border(
+                        width = 1.dp,
+                        color = if (isFocused) AccentAmber else HairlineBorder,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    if (amountText.isEmpty()) {
+                        Text(
+                            text = "0 ₺",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = TextMuted,
+                        )
+                    }
+                    BasicTextField(
+                        value = amountText,
+                        onValueChange = { input ->
+                            amountText = input.filter { it.isDigit() || it == ',' || it == '.' }
+                        },
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.titleMedium.copy(
+                            color = TextPrimary,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        cursorBrush = SolidColor(AccentAmber),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Decimal,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester)
+                            .onFocusChanged { isFocused = it.isFocused },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                listOf(50, 100, 250, 500).forEach { preset ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(SurfaceRaised)
+                            .border(1.dp, HairlineBorder, RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) {
+                                val base = parsedAmount ?: 0.0
+                                val updated = base + preset
+                                amountText = if (updated % 1.0 == 0.0) {
+                                    updated.roundToLong().toString()
+                                } else {
+                                    updated.toString()
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "+$preset ₺",
+                            style = MakAppTextStyles.tabularCell,
+                            color = TextSecondary,
+                        )
+                    }
+                }
+            }
+
+            WalletInputField(
+                label = "Açıklama (opsiyonel)",
+                value = noteText,
+                onValueChange = { noteText = it.take(40) },
+                placeholder = "Örn. Kahve, Market, Yemek",
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Done,
+                capitalization = KeyboardCapitalization.Sentences,
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (canSubmit) AccentAmber else SurfaceRaised)
+                    .border(
+                        width = 1.dp,
+                        color = if (canSubmit) AccentAmber else HairlineBorder,
+                        shape = RoundedCornerShape(10.dp),
+                    )
+                    .clickable(enabled = canSubmit, role = Role.Button) {
+                        parsedAmount?.let { onSubmit(it, noteText.trim()) }
+                    }
+                    .alpha(if (canSubmit) 1f else 0.55f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Bugüne ekle",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (canSubmit) BgPage else TextMuted,
+                )
             }
         }
     }

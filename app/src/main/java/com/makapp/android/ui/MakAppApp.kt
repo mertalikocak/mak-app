@@ -77,17 +77,23 @@ fun MakAppApp(
     onScheduleSync: (Int) -> Unit,
     onUpdateWalletReminder: (Boolean, Int, Int) -> Unit = { _, _, _ -> },
     initialStartTab: String? = null,
+    openPersonalSpendTrigger: Int = 0,
+    onConsumeOpenPersonalSpend: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     MakAppTheme {
         var selectedTab by rememberSaveable {
             mutableStateOf(
-                if (initialStartTab == "wallet") MakAppTab.WALLET else MakAppTab.SOCIAL,
+                if (initialStartTab == "wallet" || openPersonalSpendTrigger > 0) {
+                    MakAppTab.WALLET
+                } else {
+                    MakAppTab.SOCIAL
+                },
             )
         }
 
-        LaunchedEffect(initialStartTab) {
-            if (initialStartTab == "wallet") {
+        LaunchedEffect(initialStartTab, openPersonalSpendTrigger) {
+            if (initialStartTab == "wallet" || openPersonalSpendTrigger > 0) {
                 selectedTab = MakAppTab.WALLET
             }
         }
@@ -129,7 +135,11 @@ fun MakAppApp(
             ) {
                 when (selectedTab) {
                     MakAppTab.SOCIAL -> SocialDashboardScreen(viewModel = socialViewModel)
-                    MakAppTab.WALLET -> WalletScreen(viewModel = walletViewModel)
+                    MakAppTab.WALLET -> WalletScreen(
+                        viewModel = walletViewModel,
+                        openPersonalSpendTrigger = openPersonalSpendTrigger,
+                        onConsumeOpenPersonalSpend = onConsumeOpenPersonalSpend,
+                    )
                     MakAppTab.SETTINGS -> SettingsScreen(viewModel = settingsViewModel)
                 }
             }

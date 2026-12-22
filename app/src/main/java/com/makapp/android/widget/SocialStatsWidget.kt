@@ -56,13 +56,16 @@ class SocialStatsWidget : GlanceAppWidget() {
         private val MEDIUM_SIZE = DpSize(250.dp, 110.dp)
         private val EXPANDED_SIZE = DpSize(310.dp, 165.dp)
 
-        private val BgPage = Color(0xFF141415)
-        private val SurfaceCard = Color(0xFF19191B)
-        private val SurfaceRaised = Color(0xFF232325)
-        private val TextPrimary = Color(0xFFEDEDED)
-        private val TextSecondary = Color(0xFFA1A1A6)
-        private val TextMuted = Color(0xFF85858B)
+        private val BgPage = Color(0xFF121214)
+        private val SurfaceCard = Color(0xFF1A1A1D)
+        private val SurfaceRaised = Color(0xFF252529)
+        private val Hairline = Color(0xFF2B2B30)
+        private val TextPrimary = Color(0xFFF2F2F4)
+        private val TextSecondary = Color(0xFFA1A1AA)
+        private val TextMuted = Color(0xFF7E7E86)
         private val SemanticPositive = Color(0xFF4CC38A)
+        private val SemanticNegative = Color(0xFFE5484D)
+        private val AccentAmber = Color(0xFFD97757)
 
         private val YouTubeDot = Color(0xFFE5484D)
         private val InstagramDot = Color(0xFFD97757)
@@ -103,21 +106,17 @@ class SocialStatsWidget : GlanceAppWidget() {
         openAppAction: Action,
     ) {
         val size = LocalSize.current
-        val isTall = size.height >= 155.dp
-        val showViews = size.width >= 235.dp
-        val outerHorizontalPadding = if (isTall) 12.dp else 10.dp
-        val outerVerticalPadding = if (isTall) 12.dp else 8.dp
-        val rowVerticalPadding = if (isTall) 7.dp else 4.dp
-        val rowSpacing = if (isTall) 6.dp else 3.dp
+        val isTall = size.height >= 150.dp
+        val isWide = size.width >= 235.dp
 
         Column(
             modifier = GlanceModifier
                 .fillMaxSize()
                 .appWidgetBackground()
                 .background(BgPage)
-                .cornerRadius(16.dp)
+                .cornerRadius(20.dp)
                 .clickable(openAppAction)
-                .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
+                .padding(horizontal = 12.dp, vertical = if (isTall) 11.dp else 9.dp),
         ) {
             WidgetHeader(
                 state = state,
@@ -125,7 +124,7 @@ class SocialStatsWidget : GlanceAppWidget() {
                 isTall = isTall,
             )
 
-            Spacer(modifier = GlanceModifier.height(if (isTall) 8.dp else 6.dp))
+            Spacer(modifier = GlanceModifier.height(if (isTall) 7.dp else 6.dp))
 
             if (state == null) {
                 EmptyFallbackRow(
@@ -137,28 +136,32 @@ class SocialStatsWidget : GlanceAppWidget() {
                 )
             } else {
                 val channelsByPlatform = state.channels.associateBy { it.platform }
-                PlatformType.entries.forEachIndexed { index, platform ->
-                    PlatformStatsRow(
-                        platform = platform,
-                        stats = channelsByPlatform[platform],
-                        showViews = showViews,
-                        verticalPadding = rowVerticalPadding,
-                    )
-                    if (index < PlatformType.entries.lastIndex) {
-                        Spacer(modifier = GlanceModifier.height(rowSpacing))
-                    }
-                }
 
                 if (isTall && state.channels.isNotEmpty()) {
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-                    Text(
-                        text = "Toplam ${formatCompactCount(state.totalFollowers)} takipçi · ${formatCompactCount(state.totalViews)} izlenme",
-                        style = TextStyle(
-                            color = ColorProvider(TextMuted),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
-                        ),
-                        maxLines = 1,
+                    SummaryStrip(state = state)
+                    Spacer(modifier = GlanceModifier.height(7.dp))
+                }
+
+                if (isWide) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth().defaultWeight(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlatformType.entries.forEachIndexed { index, platform ->
+                            PlatformTile(
+                                platform = platform,
+                                stats = channelsByPlatform[platform],
+                                isTall = isTall,
+                                modifier = GlanceModifier.defaultWeight(),
+                            )
+                            if (index < PlatformType.entries.lastIndex) {
+                                Spacer(modifier = GlanceModifier.width(6.dp))
+                            }
+                        }
+                    }
+                } else {
+                    CompactPlatformList(
+                        channelsByPlatform = channelsByPlatform,
                     )
                 }
             }
@@ -172,17 +175,27 @@ class SocialStatsWidget : GlanceAppWidget() {
         isTall: Boolean,
     ) {
         val statusLabel = buildStatusLabel(state, isProviderAvailable)
+        val isDemo = state?.isDemoMode == true
 
         Row(
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            Box(
+                modifier = GlanceModifier
+                    .size(6.dp)
+                    .cornerRadius(3.dp)
+                    .background(if (isDemo) AccentAmber else SemanticPositive),
+            ) {}
+
+            Spacer(modifier = GlanceModifier.width(6.dp))
+
             Text(
-                text = "MakApp",
+                text = "Sosyal Medya",
                 style = TextStyle(
                     color = ColorProvider(TextPrimary),
-                    fontSize = if (isTall) 14.sp else 13.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = if (isTall) 13.sp else 12.sp,
+                    fontWeight = FontWeight.Bold,
                 ),
                 maxLines = 1,
             )
@@ -194,19 +207,19 @@ class SocialStatsWidget : GlanceAppWidget() {
                     text = statusLabel,
                     style = TextStyle(
                         color = ColorProvider(TextMuted),
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Normal,
                     ),
                     maxLines = 1,
                 )
-                Spacer(modifier = GlanceModifier.width(8.dp))
+                Spacer(modifier = GlanceModifier.width(7.dp))
             }
 
             Box(
                 modifier = GlanceModifier
-                    .size(if (isTall) 26.dp else 22.dp)
+                    .size(if (isTall) 24.dp else 22.dp)
                     .background(SurfaceRaised)
-                    .cornerRadius(6.dp)
+                    .cornerRadius(7.dp)
                     .clickable(actionRunCallback<RefreshWidgetAction>()),
                 contentAlignment = Alignment.Center,
             ) {
@@ -214,55 +227,142 @@ class SocialStatsWidget : GlanceAppWidget() {
                     provider = ImageProvider(R.drawable.ic_widget_refresh),
                     contentDescription = "Yenile",
                     colorFilter = ColorFilter.tint(ColorProvider(TextSecondary)),
-                    modifier = GlanceModifier.size(if (isTall) 14.dp else 13.dp),
+                    modifier = GlanceModifier.size(13.dp),
                 )
             }
         }
     }
 
     @Composable
-    private fun PlatformStatsRow(
-        platform: PlatformType,
-        stats: ChannelStats?,
-        showViews: Boolean,
-        verticalPadding: androidx.compose.ui.unit.Dp,
-    ) {
+    private fun SummaryStrip(state: SocialDashboardState) {
         Row(
             modifier = GlanceModifier
                 .fillMaxWidth()
                 .background(SurfaceCard)
-                .cornerRadius(8.dp)
-                .padding(horizontal = 10.dp, vertical = verticalPadding),
+                .cornerRadius(12.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SummaryMetric(
+                label = "TOPLAM TAKİPÇİ",
+                value = formatCompactCount(state.totalFollowers),
+                delta = state.totalFollowersDelta,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+            Box(
+                modifier = GlanceModifier
+                    .width(1.dp)
+                    .height(26.dp)
+                    .background(Hairline),
+            ) {}
+            Spacer(modifier = GlanceModifier.width(10.dp))
+            SummaryMetric(
+                label = "TOPLAM İZLENME",
+                value = formatCompactCount(state.totalViews),
+                delta = state.totalViewsDelta,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+        }
+    }
+
+    @Composable
+    private fun SummaryMetric(
+        label: String,
+        value: String,
+        delta: Long,
+        modifier: GlanceModifier = GlanceModifier,
+    ) {
+        Column(modifier = modifier) {
+            Text(
+                text = label,
+                style = TextStyle(
+                    color = ColorProvider(TextMuted),
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+            Spacer(modifier = GlanceModifier.height(1.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = value,
+                    style = TextStyle(
+                        color = ColorProvider(TextPrimary),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+                if (delta != 0L) {
+                    Spacer(modifier = GlanceModifier.width(4.dp))
+                    val isPos = delta > 0L
+                    Text(
+                        text = "${if (isPos) "+" else ""}${formatCompactCount(delta)}",
+                        style = TextStyle(
+                            color = ColorProvider(if (isPos) SemanticPositive else SemanticNegative),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun PlatformTile(
+        platform: PlatformType,
+        stats: ChannelStats?,
+        isTall: Boolean,
+        modifier: GlanceModifier = GlanceModifier,
+    ) {
+        val accent = platformDotColor(platform)
+
+        Column(
+            modifier = modifier
+                .background(SurfaceCard)
+                .cornerRadius(12.dp)
+                .padding(horizontal = 9.dp, vertical = if (isTall) 8.dp else 7.dp),
+            horizontalAlignment = Alignment.Start,
         ) {
             Box(
                 modifier = GlanceModifier
-                    .size(6.dp)
-                    .cornerRadius(3.dp)
-                    .background(platformDotColor(platform)),
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .cornerRadius(1.dp)
+                    .background(accent),
             ) {}
 
-            Spacer(modifier = GlanceModifier.width(8.dp))
+            Spacer(modifier = GlanceModifier.height(5.dp))
 
             Text(
                 text = platform.displayName,
                 style = TextStyle(
-                    color = ColorProvider(TextPrimary),
-                    fontSize = 12.sp,
+                    color = ColorProvider(TextSecondary),
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Medium,
                 ),
                 maxLines = 1,
             )
 
-            Spacer(modifier = GlanceModifier.defaultWeight())
+            Spacer(modifier = GlanceModifier.height(3.dp))
 
             if (stats == null) {
                 Text(
                     text = "—",
                     style = TextStyle(
                         color = ColorProvider(TextMuted),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Normal,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+                Text(
+                    text = "Bağlı değil",
+                    style = TextStyle(
+                        color = ColorProvider(TextMuted),
+                        fontSize = 9.sp,
                     ),
                     maxLines = 1,
                 )
@@ -271,37 +371,119 @@ class SocialStatsWidget : GlanceAppWidget() {
                     text = formatCompactCount(stats.followers),
                     style = TextStyle(
                         color = ColorProvider(TextPrimary),
-                        fontSize = 12.sp,
+                        fontSize = if (isTall) 15.sp else 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+                Text(
+                    text = "Takipçi",
+                    style = TextStyle(
+                        color = ColorProvider(TextMuted),
+                        fontSize = 9.sp,
+                    ),
+                    maxLines = 1,
+                )
+
+                Spacer(modifier = GlanceModifier.height(5.dp))
+                Box(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Hairline),
+                ) {}
+                Spacer(modifier = GlanceModifier.height(4.dp))
+
+                Text(
+                    text = "${formatCompactCount(stats.totalViews)} izl.",
+                    style = TextStyle(
+                        color = ColorProvider(TextSecondary),
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                     ),
                     maxLines = 1,
                 )
 
-                if (showViews) {
-                    Spacer(modifier = GlanceModifier.width(8.dp))
+                val delta = if (stats.followerDelta != 0L) stats.followerDelta else stats.viewsDelta
+                if (delta != 0L) {
+                    val isPos = delta > 0L
+                    val deltaUnit = if (stats.followerDelta != 0L) "tak." else "izl."
                     Text(
-                        text = "${formatCompactCount(stats.totalViews)} izl.",
+                        text = "${if (isPos) "+" else ""}${formatCompactCount(delta)} $deltaUnit",
                         style = TextStyle(
-                            color = ColorProvider(TextSecondary),
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Normal,
+                            color = ColorProvider(if (isPos) SemanticPositive else SemanticNegative),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium,
                         ),
                         maxLines = 1,
                     )
                 }
+            }
+        }
+    }
 
-                val delta = if (stats.followerDelta > 0L) stats.followerDelta else stats.viewsDelta
-                if (delta > 0L) {
+    @Composable
+    private fun CompactPlatformList(
+        channelsByPlatform: Map<PlatformType, ChannelStats>,
+    ) {
+        Column(modifier = GlanceModifier.fillMaxWidth()) {
+            Row(
+                modifier = GlanceModifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    text = "Platform",
+                    style = TextStyle(color = ColorProvider(TextMuted), fontSize = 9.sp),
+                    maxLines = 1,
+                )
+                Spacer(modifier = GlanceModifier.defaultWeight())
+                Text(
+                    text = "Takipçi",
+                    style = TextStyle(color = ColorProvider(TextMuted), fontSize = 9.sp),
+                    maxLines = 1,
+                )
+            }
+            Spacer(modifier = GlanceModifier.height(2.dp))
+            PlatformType.entries.forEachIndexed { index, platform ->
+                val stats = channelsByPlatform[platform]
+                Row(
+                    modifier = GlanceModifier
+                        .fillMaxWidth()
+                        .background(SurfaceCard)
+                        .cornerRadius(8.dp)
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = GlanceModifier
+                            .size(6.dp)
+                            .cornerRadius(3.dp)
+                            .background(platformDotColor(platform)),
+                    ) {}
                     Spacer(modifier = GlanceModifier.width(6.dp))
                     Text(
-                        text = "+${formatCompactCount(delta)}",
+                        text = platform.displayName,
                         style = TextStyle(
-                            color = ColorProvider(SemanticPositive),
+                            color = ColorProvider(TextPrimary),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                         ),
                         maxLines = 1,
                     )
+                    Spacer(modifier = GlanceModifier.defaultWeight())
+                    Text(
+                        text = stats?.let { formatCompactCount(it.followers) } ?: "—",
+                        style = TextStyle(
+                            color = ColorProvider(TextPrimary),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        maxLines = 1,
+                    )
+                }
+                if (index < PlatformType.entries.lastIndex) {
+                    Spacer(modifier = GlanceModifier.height(3.dp))
                 }
             }
         }

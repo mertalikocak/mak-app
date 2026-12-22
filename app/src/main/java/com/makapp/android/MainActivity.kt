@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private var startTabState by mutableStateOf<String?>(null)
+    private var openPersonalSpendTrigger by mutableStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +34,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(STATUS_BAR_SCRIM),
             navigationBarStyle = SystemBarStyle.dark(NAV_BAR_SCRIM),
         )
-        startTabState = intent?.getStringExtra(WalletWidget.EXTRA_START_TAB)
+        consumeLaunchIntent(intent)
 
         val appContainer = (application as MakAppApplication).container
 
@@ -67,7 +68,6 @@ class MainActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 appContainer.personalBudgetRepository.observeBudget()
                     .distinctUntilChanged()
-                    .drop(1)
                     .collect {
                         runCatching { WalletWidget().updateAll(applicationContext) }
                     }
@@ -82,6 +82,8 @@ class MainActivity : ComponentActivity() {
                     personalBudgetRepository = appContainer.personalBudgetRepository,
                     settingsRepository = appContainer.settingsRepository,
                     initialStartTab = startTabState,
+                    openPersonalSpendTrigger = openPersonalSpendTrigger,
+                    onConsumeOpenPersonalSpend = { openPersonalSpendTrigger = 0 },
                     onScheduleSync = { hours ->
                         SocialSyncScheduler.schedule(applicationContext, hours)
                         lifecycleScope.launch {
@@ -103,7 +105,19 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        startTabState = intent.getStringExtra(WalletWidget.EXTRA_START_TAB)
+        consumeLaunchIntent(intent)
+    }
+
+    private fun consumeLaunchIntent(targetIntent: Intent?) {
+        if (targetIntent == null) return
+        val requestedTab = targetIntent.getStringExtra(WalletWidget.EXTRA_START_TAB)
+        if (requestedTab != null) {
+            startTabState = requestedTab
+        }
+        if (targetIntent.getBooleanExtra(WalletWidget.EXTRA_OPEN_PERSONAL_SPEND, false)) {
+            openPersonalSpendTrigger++
+            targetIntent.removeExtra(WalletWidget.EXTRA_OPEN_PERSONAL_SPEND)
+        }
     }
 
     private companion object {
